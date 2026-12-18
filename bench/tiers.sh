@@ -11,7 +11,7 @@ one() {
   m=$(LOSS="$l" RATE="$r" QLIMIT="$q" FILE="$f" TIMEOUT=600 DELAY="$d" bash "$DIR/drop_std.sh" 2>&1 | awk '/^TIME /{print $2; exit}')
   c=$(LOSS="$l" RATE="$r" QLIMIT="$q" FILE="$f" TIMEOUT=600 DELAY="$d" bash "$DIR/kern_drop.sh" 2>&1 | awk '/^TIME /{print $2; exit}')
   b=$(LOSS="$l" RATE="$r" QLIMIT="$q" FILE="$f" TIMEOUT=600 DELAY="$d" bash "$DIR/kern_bbr.sh" 2>&1 | awk '/^TIME /{print $2; exit}')
-  echo "$tag mn=$m cubic=$c bbr=$b"
+  echo "$tag usertcp=$m cubic=$c bbr=$b"
 }
 
 case "$1" in

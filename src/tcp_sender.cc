@@ -67,8 +67,6 @@ void TCPSender::push(const TransmitFunction& transmit)
     if(send_quota_>quota_limit){send_quota_=quota_limit;}
   }
   uint64_t& quota=send_quota_;
-  uint64_t retx_bytes=0;
-  bool had_retx=false;
 
   while(!retx_q_.empty()){
     const uint64_t sb=retx_q_.front().seg_start;
@@ -80,21 +78,14 @@ void TCPSender::push(const TransmitFunction& transmit)
     if(rlen>quota){break;}
     if(pace_on_ && pace_tokens_<rlen){break;}
     transmit(rm);
-    had_retx=true;
     segs_[q].sent_us=timestamp_us();
     ++segs_[q].retx_cnt;++total_retx_;
     quota-=rlen;
-    retx_bytes+=rlen;
     if(pace_on_){pace_tokens_=pace_tokens_>rlen?pace_tokens_-rlen:0;}
     retx_q_pop_front();
     if(not rto_running_){rto_running_=true;rto_elapsed_us_=0;}
   }
   if(!retx_q_.empty()){return;}
-
-  // 有余额则只受cwdn限制
-  if(had_retx && cwnd_init_ && quota>0){
-    quota=cwnd_>retx_bytes ? cwnd_-retx_bytes : 0;
-  }
 
   while(quota>0){
     uint64_t room=quota;

@@ -14,7 +14,7 @@ void TCPReceiver::receive(TCPSenderMessage message)  //abs
 
   const uint64_t abs_index =
     (message.seqno+(message.SYN ? 1 : 0)).unwrap(*isn_, reassembler_.writer().bytes_pushed()+1)-1;  // abs转换成index，着重排除里边存在开始符号的情况
-  reassembler_.insert(abs_index, message.payload_view(), message.FIN); 
+  reassembler_.insert(abs_index, message.payload_view(), message.FIN);
   sack_=reassembler_.sack_;
 }
 

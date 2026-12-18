@@ -15,9 +15,9 @@
 | `tiers.sh` | 五组（共十档）矩阵；`bash bench/tiers.sh a 1` 等 |
 | `run_all.sh` | 十档 × 三方跑 N 趟，`bash bench/run_all.sh 3` |
 | `tun_loss.sh` | 真实 tun（`TCPOverIPv4UserSocket`）路径丢包压力验证 + SACK 抓包统计 |
-| `fairness.sh` | 双流并发测试：同栈 `mn/cubic/bbr`，混合栈 `mn_bbr/mn_cubic` |
+| `fairness.sh` | 双流并发测试：同栈 `usertcp/cubic/bbr`，混合栈 `usertcp_bbr/usertcp_cubic` |
 | `fairness_kernel.sh` | 内核 TCP 混合拥塞对照：`cubic_bbr/bbr_cubic/bbr_bbr/cubic_cubic`（每 socket 用 `tcp_cc_copy.py` 指定 CC） |
-| `impair.sh` | 非理想链路：`IMPAIR=reorder|jitter|burst5|burst1|mix`，对照 `mn/cubic/bbr` |
+| `impair.sh` | 非理想链路：`IMPAIR=reorder|jitter|burst5|burst1|mix`，对照 `usertcp/cubic/bbr` |
 | `results-2026-12-16.log` | 本轮十档 × 三方 × 三趟原始输出（中位值见 `PERFORMANCE.md`） |
 | `results-extra-2026-12-16.log` | 补充测试原始输出（双流公平、非理想链路、64MB 长流、tun 回归、RTT200 2MB 稳定性） |
 | `results-kernel-mix-2026-12-16.log` | 内核 CUBIC/BBR 混合拥塞对照原始输出（3 趟中位见 `PERFORMANCE.md`） |
@@ -48,7 +48,7 @@ LOSS=5 RATE=4mbit QLIMIT=32 FILE=bench/seeds/1m.bin TIMEOUT=120 bash bench/drop_
 LOSS=5 RATE=4mbit QLIMIT=32 FILE=bench/seeds/1m.bin TIMEOUT=120 bash bench/kern_drop.sh
 LOSS=5 RATE=4mbit QLIMIT=32 FILE=bench/seeds/1m.bin TIMEOUT=120 bash bench/kern_bbr.sh
 
-# 十档 × 三方 × 三趟（输出每趟每档 mn/cubic/bbr 耗时，秒）
+# 十档 × 三方 × 三趟（输出每趟每档 usertcp/cubic/bbr 耗时，秒）
 bash bench/run_all.sh 3
 
 # 内核 TCP 混合拥塞对照（验证 BBR vs CUBIC 的固有偏斜）

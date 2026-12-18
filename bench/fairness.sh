@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 双流并发测试：同栈双流（mn/cubic/bbr）与混合栈（mn_bbr/mn_cubic）
-# 用法：FILE=bench/seeds/1m.bin LOSS=0 RATE=4mbit QLIMIT=32 DELAY=50ms bash bench/fairness.sh {mn|cubic|bbr|mn_bbr|mn_cubic}
+# 双流并发测试：同栈双流（usertcp/cubic/bbr）与混合栈（usertcp_bbr/usertcp_cubic）
+# 用法：FILE=bench/seeds/1m.bin LOSS=0 RATE=4mbit QLIMIT=32 DELAY=50ms bash bench/fairness.sh {usertcp|cubic|bbr|usertcp_bbr|usertcp_cubic}
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
-MODE="${1:-mn}"
+MODE="${1:-usertcp}"
 LOSS="${LOSS:-0}"; RATE="${RATE:-4mbit}"; QLIMIT="${QLIMIT:-32}"; DELAY="${DELAY:-50ms}"
 SEED="${FILE:-$SEED_DIR/1m.bin}"; TO="${TIMEOUT:-90}"
 OUTD="${OUTD:-/tmp/fair_${MODE}}"
@@ -10,17 +10,17 @@ ensure_seeds; mkdir -p "$OUTD"
 SM=$(md5sum "$SEED" | awk '{print $1}')
 
 case "$MODE" in
-  mn|cubic|bbr) CC=""; [[ "$MODE" != "mn" ]] && CC="$MODE" ;;
-  mn_bbr) CC="bbr" ;;
-  mn_cubic) CC="cubic" ;;
-  *) echo "usage: $0 {mn|cubic|bbr|mn_bbr|mn_cubic}" >&2; exit 2 ;;
+  usertcp|cubic|bbr) CC=""; [[ "$MODE" != "usertcp" ]] && CC="$MODE" ;;
+  usertcp_bbr) CC="bbr" ;;
+  usertcp_cubic) CC="cubic" ;;
+  *) echo "usage: $0 {usertcp|cubic|bbr|usertcp_bbr|usertcp_cubic}" >&2; exit 2 ;;
 esac
 kind() {
   local p=$1
   case "$MODE" in
-    mn|cubic|bbr) echo "$MODE" ;;
-    mn_bbr) [[ "$p" == "4384" ]] && echo mn || echo bbr ;;
-    mn_cubic) [[ "$p" == "4384" ]] && echo mn || echo cubic ;;
+    usertcp|cubic|bbr) echo "$MODE" ;;
+    usertcp_bbr) [[ "$p" == "4384" ]] && echo usertcp || echo bbr ;;
+    usertcp_cubic) [[ "$p" == "4384" ]] && echo usertcp || echo cubic ;;
   esac
 }
 
@@ -33,9 +33,9 @@ fi
 
 for p in 4384 4385; do
   k=$(kind "$p")
-  if [[ "$k" == "mn" ]]; then
+  if [[ "$k" == "usertcp" ]]; then
     ip netns exec ns1 env TCPSTACK_NET=1 TCPSTACK_NET_STATS=1 ${EXTRA:-} \
-      "$BIN_OPT" server 10.9.0.1 $p < "$SEED" > /dev/null 2>"$OUTD/mn_srv_${p}.err" &
+      "$BIN_OPT" server 10.9.0.1 $p < "$SEED" > /dev/null 2>"$OUTD/usertcp_srv_${p}.err" &
   else
     ip netns exec ns1 "$BIN_TCP_NATIVE" -l 10.9.0.1 $p < "$SEED" > /dev/null 2>"$OUTD/${k}_srv_${p}.err" &
   fi
@@ -45,9 +45,9 @@ start=$(date +%s.%N)
 for p in 4384 4385; do
   (
     k=$(kind "$p")
-    if [[ "$k" == "mn" ]]; then
+    if [[ "$k" == "usertcp" ]]; then
       timeout "$TO" ip netns exec ns2 env TCPSTACK_NET=1 TCPSTACK_NET_STATS=1 TCPSTACK_HOLESTATS=1 TCPSTACK_ZEROPKT=1 ${EXTRA:-} \
-        "$BIN_OPT" client 10.9.0.1 $p < /dev/null > "$OUTD/mn_recv_${p}.bin" 2>"$OUTD/mn_cli_${p}.err"
+        "$BIN_OPT" client 10.9.0.1 $p < /dev/null > "$OUTD/usertcp_recv_${p}.bin" 2>"$OUTD/usertcp_cli_${p}.err"
     else
       timeout "$TO" ip netns exec ns2 "$BIN_TCP_NATIVE" 10.9.0.1 $p < /dev/null > "$OUTD/${k}_recv_${p}.bin" 2>"$OUTD/${k}_cli_${p}.err"
     fi

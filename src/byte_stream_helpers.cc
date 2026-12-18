@@ -28,7 +28,7 @@ void read(Reader& reader, uint64_t max_len, string& out)
 Reader& ByteStream::reader()
 {
   static_assert(sizeof(Reader)==sizeof(ByteStream),
-                 "Please add member variables to the ByteStream base, not the ByteStream Reader.");
+                 "ByteStream Reader must not add member variables");
 
   return static_cast<Reader&>(*this);  // NOLINT(*-downcast)
 }
@@ -37,7 +37,7 @@ Reader& ByteStream::reader()
 const Reader& ByteStream::reader() const
 {
   static_assert(sizeof(Reader)==sizeof(ByteStream),
-                 "Please add member variables to the ByteStream base, not the ByteStream Reader.");
+                 "ByteStream Reader must not add member variables");
 
   return static_cast<const Reader&>(*this);  // NOLINT(*-downcast)
 }
@@ -46,7 +46,7 @@ const Reader& ByteStream::reader() const
 Writer& ByteStream::writer()
 {
   static_assert(sizeof(Writer)==sizeof(ByteStream),
-                 "Please add member variables to the ByteStream base, not the ByteStream Writer.");
+                 "ByteStream Writer must not add member variables");
 
   return static_cast<Writer&>(*this);  // NOLINT(*-downcast)
 }
@@ -55,7 +55,7 @@ Writer& ByteStream::writer()
 const Writer& ByteStream::writer() const
 {
   static_assert(sizeof(Writer)==sizeof(ByteStream),
-                 "Please add member variables to the ByteStream base, not the ByteStream Writer.");
+                 "ByteStream Writer must not add member variables");
 
   return static_cast<const Writer&>(*this);  // NOLINT(*-downcast)
 }

@@ -1,5 +1,4 @@
 // 网络接口：ARP 表、待发队列和以太网帧收发
-#include <iostream>
 #include <unordered_map>
 
 #include "arp_message.hh"
@@ -21,10 +20,8 @@ NetworkInterface::NetworkInterface(string_view name,
   , port_(notnull("OutputPort", move(port)))
   , ethernet_address_(ethernet_address)
   , ip_address_(ip_address)
-    // check7 语义修订：无论请求还是回复，学到映射即放行该 IP 的 pending 队列
 {
-  cerr<<"DEBUG: Network interface has Ethernet address "<<to_string(ethernet_address_)<<" and IP address "
-      <<ip_address.ip()<<"\n";
+  // ARP 请求和回复都会学习映射，并在 recv_frame 中放行 pending 队列
 }
 
 //! \param[in] dgram 待发送的 IPv4 数据报

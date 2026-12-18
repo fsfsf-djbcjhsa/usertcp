@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 非理想链路补充测试：乱序 / 抖动 / 突发丢包 / 混合损伤
-# 用法：IMPAIR=reorder|jitter|burst5|burst1|mix bash bench/impair.sh {mn|cubic|bbr}
+# 用法：IMPAIR=reorder|jitter|burst5|burst1|mix bash bench/impair.sh {usertcp|cubic|bbr}
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
-STACK="${1:-mn}"
+STACK="${1:-usertcp}"
 IMPAIR="${IMPAIR:-reorder}"
 RATE="${RATE:-4mbit}"
 QLIMIT="${QLIMIT:-32}"
@@ -19,7 +19,7 @@ case "$IMPAIR" in
   burst5)  NE="delay ${DELAY} rate ${RATE} limit ${QLIMIT} loss gemodel 5% 20% 10% 10%" ;;
   burst1)  NE="delay ${DELAY} rate ${RATE} limit ${QLIMIT} loss gemodel 1% 10% 70% 0.1%" ;;
   mix)     NE="delay ${DELAY} ${JITTER:-10ms} distribution normal rate ${RATE} limit ${QLIMIT} loss 1% reorder ${REORDER:-5%} 50%" ;;
-  *) echo "usage: IMPAIR=reorder|jitter|burst5|burst1|mix $0 {mn|cubic|bbr}" >&2; exit 2 ;;
+  *) echo "usage: IMPAIR=reorder|jitter|burst5|burst1|mix $0 {usertcp|cubic|bbr}" >&2; exit 2 ;;
 esac
 
 setup_impair() {
@@ -40,7 +40,7 @@ trap cleanup_netns EXIT
 setup_impair || { echo "TC_FAIL $NE"; exit 1; }
 echo "CASE stack=$STACK impair=$IMPAIR netem=$NE"
 
-if [[ "$STACK" == "mn" ]]; then
+if [[ "$STACK" == "usertcp" ]]; then
   ip netns exec ns1 env TCPSTACK_NET=1 TCPSTACK_NET_STATS=1 TCPSTACK_ZEROPKT=1 ${EXTRA:-} \
     "$BIN_OPT" server 10.9.0.1 4384 < "$SEED" > /dev/null 2>"$OUT_DIR/usertcp_server.err" &
   sp=$!

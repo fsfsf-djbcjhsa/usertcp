@@ -12,3 +12,7 @@
 /build-asan/
 /build-release/
 /compile_commands.json
+
+# Python 生成缓存
+__pycache__/
+*.pyc

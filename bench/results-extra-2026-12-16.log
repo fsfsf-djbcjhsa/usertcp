@@ -1,7 +1,7 @@
 ===== FAIRNESS: 1MB x 2 @ 4Mbps q32 RTT100, 3 runs per mode =====
-FAIR mode=mn loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.035
-FLOW port=4384 kind=mn rc=0 time=4.984 size=1048576 match=YES
-FLOW port=4385 kind=mn rc=0 time=4.444 size=1048576 match=YES
+FAIR mode=usertcp loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.035
+FLOW port=4384 kind=usertcp rc=0 time=4.984 size=1048576 match=YES
+FLOW port=4385 kind=usertcp rc=0 time=4.444 size=1048576 match=YES
 QDISC_NS1_VETH1  Sent 2262120 bytes 1506 pkt (dropped 139, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 139120 bytes 1345 pkt (dropped 0, overlimits 0 requeues 0) 
 FAIR mode=cubic loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=4.762
@@ -14,19 +14,19 @@ FLOW port=4384 kind=bbr rc=0 time=4.870 size=1048576 match=YES
 FLOW port=4385 kind=bbr rc=0 time=4.421 size=1048576 match=YES
 QDISC_NS1_VETH1  Sent 2190140 bytes 1408 pkt (dropped 194, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 47872 bytes 724 pkt (dropped 0, overlimits 0 requeues 0) 
-FAIR mode=mn_bbr loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=7.456
-FLOW port=4384 kind=mn rc=0 time=7.406 size=1048576 match=YES
+FAIR mode=usertcp_bbr loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=7.456
+FLOW port=4384 kind=usertcp rc=0 time=7.406 size=1048576 match=YES
 FLOW port=4385 kind=bbr rc=0 time=2.983 size=1048576 match=YES
 QDISC_NS1_VETH1  Sent 2244465 bytes 1455 pkt (dropped 233, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 95142 bytes 1092 pkt (dropped 0, overlimits 0 requeues 0) 
-FAIR mode=mn_cubic loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.154
-FLOW port=4384 kind=mn rc=0 time=4.051 size=1048576 match=YES
+FAIR mode=usertcp_cubic loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.154
+FLOW port=4384 kind=usertcp rc=0 time=4.051 size=1048576 match=YES
 FLOW port=4385 kind=cubic rc=0 time=5.150 size=1048576 match=YES
 QDISC_NS1_VETH1  Sent 2237975 bytes 1471 pkt (dropped 51, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 96248 bytes 1091 pkt (dropped 0, overlimits 0 requeues 0) 
-FAIR mode=mn loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.154
-FLOW port=4384 kind=mn rc=0 time=4.747 size=1048576 match=YES
-FLOW port=4385 kind=mn rc=0 time=5.115 size=1048576 match=YES
+FAIR mode=usertcp loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.154
+FLOW port=4384 kind=usertcp rc=0 time=4.747 size=1048576 match=YES
+FLOW port=4385 kind=usertcp rc=0 time=5.115 size=1048576 match=YES
 QDISC_NS1_VETH1  Sent 2289324 bytes 1531 pkt (dropped 151, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 140764 bytes 1365 pkt (dropped 0, overlimits 0 requeues 0) 
 FAIR mode=cubic loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.207
@@ -39,19 +39,19 @@ FLOW port=4384 kind=bbr rc=0 time=4.776 size=1048576 match=YES
 FLOW port=4385 kind=bbr rc=0 time=4.542 size=1048576 match=YES
 QDISC_NS1_VETH1  Sent 2190296 bytes 1410 pkt (dropped 221, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 47938 bytes 725 pkt (dropped 0, overlimits 0 requeues 0) 
-FAIR mode=mn_bbr loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.780
-FLOW port=4384 kind=mn rc=0 time=5.730 size=1048576 match=YES
+FAIR mode=usertcp_bbr loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.780
+FLOW port=4384 kind=usertcp rc=0 time=5.730 size=1048576 match=YES
 FLOW port=4385 kind=bbr rc=0 time=3.159 size=1048576 match=YES
 QDISC_NS1_VETH1  Sent 2233597 bytes 1444 pkt (dropped 328, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 91044 bytes 1008 pkt (dropped 0, overlimits 0 requeues 0) 
-FAIR mode=mn_cubic loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=4.899
-FLOW port=4384 kind=mn rc=0 time=4.361 size=1048576 match=YES
+FAIR mode=usertcp_cubic loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=4.899
+FLOW port=4384 kind=usertcp rc=0 time=4.361 size=1048576 match=YES
 FLOW port=4385 kind=cubic rc=0 time=4.894 size=1048576 match=YES
 QDISC_NS1_VETH1  Sent 2230981 bytes 1476 pkt (dropped 46, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 96368 bytes 1088 pkt (dropped 0, overlimits 0 requeues 0) 
-FAIR mode=mn loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.185
-FLOW port=4384 kind=mn rc=0 time=5.139 size=1048576 match=YES
-FLOW port=4385 kind=mn rc=0 time=4.241 size=1048576 match=YES
+FAIR mode=usertcp loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.185
+FLOW port=4384 kind=usertcp rc=0 time=5.139 size=1048576 match=YES
+FLOW port=4385 kind=usertcp rc=0 time=4.241 size=1048576 match=YES
 QDISC_NS1_VETH1  Sent 2273748 bytes 1511 pkt (dropped 124, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 137996 bytes 1326 pkt (dropped 0, overlimits 0 requeues 0) 
 FAIR mode=cubic loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=4.790
@@ -64,20 +64,20 @@ FLOW port=4384 kind=bbr rc=0 time=4.402 size=1048576 match=YES
 FLOW port=4385 kind=bbr rc=0 time=4.869 size=1048576 match=YES
 QDISC_NS1_VETH1  Sent 2190362 bytes 1411 pkt (dropped 174, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 47942 bytes 725 pkt (dropped 0, overlimits 0 requeues 0) 
-FAIR mode=mn_bbr loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.861
-FLOW port=4384 kind=mn rc=0 time=5.808 size=1048576 match=YES
+FAIR mode=usertcp_bbr loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.861
+FLOW port=4384 kind=usertcp rc=0 time=5.808 size=1048576 match=YES
 FLOW port=4385 kind=bbr rc=0 time=3.165 size=1048576 match=YES
 QDISC_NS1_VETH1  Sent 2232881 bytes 1452 pkt (dropped 246, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 91916 bytes 1026 pkt (dropped 0, overlimits 0 requeues 0) 
-FAIR mode=mn_cubic loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.127
-FLOW port=4384 kind=mn rc=0 time=4.364 size=1048576 match=YES
+FAIR mode=usertcp_cubic loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.127
+FLOW port=4384 kind=usertcp rc=0 time=4.364 size=1048576 match=YES
 FLOW port=4385 kind=cubic rc=0 time=5.121 size=1048576 match=YES
 QDISC_NS1_VETH1  Sent 2229266 bytes 1482 pkt (dropped 56, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 98184 bytes 1103 pkt (dropped 0, overlimits 0 requeues 0) 
 DONE
 
 ===== IMPAIR: 1MB @ 4Mbps q32 RTT100, 3 runs per case =====
-CASE stack=mn impair=reorder netem=delay 50ms rate 4mbit limit 32 loss 0% reorder 10% 50%
+CASE stack=usertcp impair=reorder netem=delay 50ms rate 4mbit limit 32 loss 0% reorder 10% 50%
 TIME 2.828
 RCS 0
 SIZE 1048576
@@ -86,7 +86,7 @@ S STATS fast_retx=481 rto_retx=0 total=155 srtt_cnt=384 srtt=120 rtt_min=103 seg
 RTOFIRES 0
 QDISC_NS1_VETH1  Sent 1141173 bytes 752 pkt (dropped 144, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 67398 bytes 638 pkt (dropped 0, overlimits 0 requeues 1) 
-CASE stack=mn impair=reorder netem=delay 50ms rate 4mbit limit 32 loss 0% reorder 10% 50%
+CASE stack=usertcp impair=reorder netem=delay 50ms rate 4mbit limit 32 loss 0% reorder 10% 50%
 TIME 2.863
 RCS 0
 SIZE 1048576
@@ -95,7 +95,7 @@ S STATS fast_retx=402 rto_retx=0 total=183 srtt_cnt=426 srtt=112 rtt_min=82 segs
 RTOFIRES 0
 QDISC_NS1_VETH1  Sent 1181851 bytes 773 pkt (dropped 147, overlimits 0 requeues 2) 
 QDISC_NS2_VETH2  Sent 70410 bytes 680 pkt (dropped 0, overlimits 0 requeues 1) 
-CASE stack=mn impair=reorder netem=delay 50ms rate 4mbit limit 32 loss 0% reorder 10% 50%
+CASE stack=usertcp impair=reorder netem=delay 50ms rate 4mbit limit 32 loss 0% reorder 10% 50%
 TIME 2.817
 RCS 0
 SIZE 1048576
@@ -146,7 +146,7 @@ SIZE 1048576
 MATCH YES
 QDISC_NS1_VETH1  Sent 1095314 bytes 707 pkt (dropped 111, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 23708 bytes 358 pkt (dropped 0, overlimits 0 requeues 0) 
-CASE stack=mn impair=jitter netem=delay 50ms 15ms distribution normal rate 4mbit limit 32 loss 0%
+CASE stack=usertcp impair=jitter netem=delay 50ms 15ms distribution normal rate 4mbit limit 32 loss 0%
 TIME 3.501
 RCS 0
 SIZE 1048576
@@ -155,7 +155,7 @@ S STATS fast_retx=59 rto_retx=0 total=19 srtt_cnt=688 srtt=147 rtt_min=76 segs=7
 RTOFIRES 0
 QDISC_NS1_VETH1  Sent 1128121 bytes 748 pkt (dropped 15, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 69070 bytes 681 pkt (dropped 0, overlimits 0 requeues 0) 
-CASE stack=mn impair=jitter netem=delay 50ms 15ms distribution normal rate 4mbit limit 32 loss 0%
+CASE stack=usertcp impair=jitter netem=delay 50ms 15ms distribution normal rate 4mbit limit 32 loss 0%
 TIME 3.218
 RCS 0
 SIZE 1048576
@@ -164,7 +164,7 @@ S STATS fast_retx=66 rto_retx=0 total=24 srtt_cnt=699 srtt=134 rtt_min=73 segs=7
 RTOFIRES 0
 QDISC_NS1_VETH1  Sent 1123669 bytes 753 pkt (dropped 24, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 69460 bytes 685 pkt (dropped 0, overlimits 0 requeues 0) 
-CASE stack=mn impair=jitter netem=delay 50ms 15ms distribution normal rate 4mbit limit 32 loss 0%
+CASE stack=usertcp impair=jitter netem=delay 50ms 15ms distribution normal rate 4mbit limit 32 loss 0%
 TIME 3.270
 RCS 0
 SIZE 1048576
@@ -215,7 +215,7 @@ SIZE 1048576
 MATCH YES
 QDISC_NS1_VETH1  Sent 1095540 bytes 710 pkt (dropped 48, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 23534 bytes 355 pkt (dropped 0, overlimits 0 requeues 0) 
-CASE stack=mn impair=burst5 netem=delay 50ms rate 4mbit limit 32 loss gemodel 5% 20% 10% 10%
+CASE stack=usertcp impair=burst5 netem=delay 50ms rate 4mbit limit 32 loss gemodel 5% 20% 10% 10%
 TIME 7.988
 RCS 0
 SIZE 1048576
@@ -224,7 +224,7 @@ S STATS fast_retx=523 rto_retx=2 total=91 srtt_cnt=198 srtt=103 rtt_min=103 segs
 RTOFIRES 0
 QDISC_NS1_VETH1  Sent 1138874 bytes 760 pkt (dropped 87, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 66758 bytes 687 pkt (dropped 77, overlimits 0 requeues 0) 
-CASE stack=mn impair=burst5 netem=delay 50ms rate 4mbit limit 32 loss gemodel 5% 20% 10% 10%
+CASE stack=usertcp impair=burst5 netem=delay 50ms rate 4mbit limit 32 loss gemodel 5% 20% 10% 10%
 TIME 3.341
 RCS 0
 SIZE 1048576
@@ -233,7 +233,7 @@ S STATS fast_retx=632 rto_retx=1 total=147 srtt_cnt=97 srtt=103 rtt_min=103 segs
 RTOFIRES 0
 QDISC_NS1_VETH1  Sent 1148384 bytes 752 pkt (dropped 133, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 66812 bytes 692 pkt (dropped 64, overlimits 0 requeues 0) 
-CASE stack=mn impair=burst5 netem=delay 50ms rate 4mbit limit 32 loss gemodel 5% 20% 10% 10%
+CASE stack=usertcp impair=burst5 netem=delay 50ms rate 4mbit limit 32 loss gemodel 5% 20% 10% 10%
 TIME 2.923
 RCS 0
 SIZE 1048576
@@ -284,7 +284,7 @@ SIZE 1048576
 MATCH YES
 QDISC_NS1_VETH1  Sent 1095384 bytes 708 pkt (dropped 100, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 27894 bytes 327 pkt (dropped 32, overlimits 0 requeues 0) 
-CASE stack=mn impair=mix netem=delay 50ms 10ms distribution normal rate 4mbit limit 32 loss 1% reorder 5% 50%
+CASE stack=usertcp impair=mix netem=delay 50ms 10ms distribution normal rate 4mbit limit 32 loss 1% reorder 5% 50%
 TIME 3.092
 RCS 0
 SIZE 1048576
@@ -293,7 +293,7 @@ S STATS fast_retx=588 rto_retx=0 total=169 srtt_cnt=184 srtt=148 rtt_min=107 seg
 RTOFIRES 0
 QDISC_NS1_VETH1  Sent 1167019 bytes 768 pkt (dropped 146, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 73496 bytes 761 pkt (dropped 9, overlimits 0 requeues 0) 
-CASE stack=mn impair=mix netem=delay 50ms 10ms distribution normal rate 4mbit limit 32 loss 1% reorder 5% 50%
+CASE stack=usertcp impair=mix netem=delay 50ms 10ms distribution normal rate 4mbit limit 32 loss 1% reorder 5% 50%
 TIME 3.025
 RCS 0
 SIZE 1048576
@@ -302,7 +302,7 @@ S STATS fast_retx=203 rto_retx=0 total=9 srtt_cnt=532 srtt=140 rtt_min=93 segs=7
 RTOFIRES 0
 QDISC_NS1_VETH1  Sent 1126233 bytes 749 pkt (dropped 6, overlimits 0 requeues 0) 
 QDISC_NS2_VETH2  Sent 71172 bytes 742 pkt (dropped 9, overlimits 0 requeues 0) 
-CASE stack=mn impair=mix netem=delay 50ms 10ms distribution normal rate 4mbit limit 32 loss 1% reorder 5% 50%
+CASE stack=usertcp impair=mix netem=delay 50ms 10ms distribution normal rate 4mbit limit 32 loss 1% reorder 5% 50%
 TIME 3.070
 RCS 0
 SIZE 1048576
@@ -356,13 +356,13 @@ QDISC_NS2_VETH2  Sent 24686 bytes 355 pkt (dropped 5, overlimits 0 requeues 0)
 DONE
 
 ===== LONG STREAM: 64MB @ 100Mbps q50000 RTT100, 3 runs =====
-[1] mn t=6.489 match=YES
+[1] usertcp t=6.489 match=YES
 [1] cubic t=6.463 match=YES
 [1] bbr t=6.500 match=YES
-[2] mn t=6.497 match=YES
+[2] usertcp t=6.497 match=YES
 [2] cubic t=6.466 match=YES
 [2] bbr t=6.503 match=YES
-[3] mn t=6.504 match=YES
+[3] usertcp t=6.504 match=YES
 [3] cubic t=6.465 match=YES
 [3] bbr t=6.499 match=YES
 DONE
@@ -374,8 +374,8 @@ SIZE 1048576
 MATCH YES
 SACK_LINES 88
 SYN_OPTIONS mss 1400,wscale 7,sackOK,eol
-QDISC_mts1  Sent 1113176 bytes 1100 pkt (dropped 208, overlimits 0 requeues 0) 
-QDISC_mts2  Sent 78470 bytes 1035 pkt (dropped 65, overlimits 0 requeues 0) 
+QDISC_ut_v0  Sent 1113176 bytes 1100 pkt (dropped 208, overlimits 0 requeues 0)
+QDISC_ut_v1  Sent 78470 bytes 1035 pkt (dropped 65, overlimits 0 requeues 0)
 TUN_DONE
 
 ===== RTT200 2MB STABILITY (5 additional runs) =====

@@ -12,17 +12,17 @@ TO="${TIMEOUT:-90}"
 SEED="${FILE:-$SEED_DIR/1m.bin}"
 TUN_BIN="${TCPSTACK_TCP_IPV4_BIN:-$ROOT/build/apps/tcp_ipv4}"
 CAPTURE="${CAPTURE:-1}"
-SERVER_NS=mt_s
-CLIENT_NS=mt_c
-SERVER_TUN=mtun0
-CLIENT_TUN=mtunc
+SERVER_NS=usertcp_s
+CLIENT_NS=usertcp_c
+SERVER_TUN=utun0
+CLIENT_TUN=utun1
 
 ensure_seeds
 mkdir -p "$OUT_DIR"
 SM=$(md5sum "$SEED" | awk '{print $1}')
 
 cleanup_tun() {
-  pgrep -f "^$TUN_BIN .*mtun" >/dev/null 2>&1 && pkill -f "^$TUN_BIN .*mtun" 2>/dev/null || true
+  pgrep -f "^$TUN_BIN .*utun" >/dev/null 2>&1 && pkill -f "^$TUN_BIN .*utun" 2>/dev/null || true
   ip netns del "$SERVER_NS" 2>/dev/null || true
   ip netns del "$CLIENT_NS" 2>/dev/null || true
 }
@@ -31,13 +31,13 @@ cleanup_tun
 
 ip netns add "$SERVER_NS"
 ip netns add "$CLIENT_NS"
-ip link add mts1 type veth peer name mts2
-ip link set mts1 netns "$SERVER_NS"
-ip link set mts2 netns "$CLIENT_NS"
-ip netns exec "$SERVER_NS" ip addr add 10.20.0.1/24 dev mts1
-ip netns exec "$CLIENT_NS" ip addr add 10.20.0.2/24 dev mts2
-ip netns exec "$SERVER_NS" ip link set mts1 mtu 1548 up
-ip netns exec "$CLIENT_NS" ip link set mts2 mtu 1548 up
+ip link add ut_v0 type veth peer name ut_v1
+ip link set ut_v0 netns "$SERVER_NS"
+ip link set ut_v1 netns "$CLIENT_NS"
+ip netns exec "$SERVER_NS" ip addr add 10.20.0.1/24 dev ut_v0
+ip netns exec "$CLIENT_NS" ip addr add 10.20.0.2/24 dev ut_v1
+ip netns exec "$SERVER_NS" ip link set ut_v0 mtu 1548 up
+ip netns exec "$CLIENT_NS" ip link set ut_v1 mtu 1548 up
 ip netns exec "$SERVER_NS" ip link set lo up
 ip netns exec "$CLIENT_NS" ip link set lo up
 
@@ -55,15 +55,15 @@ ip netns exec "$SERVER_NS" sysctl -q -w net.ipv4.ip_forward=1
 ip netns exec "$CLIENT_NS" sysctl -q -w net.ipv4.ip_forward=1
 ip netns exec "$SERVER_NS" sysctl -q -w net.ipv4.conf.all.send_redirects=0
 ip netns exec "$CLIENT_NS" sysctl -q -w net.ipv4.conf.all.send_redirects=0
-for p in all mts1 "$SERVER_TUN"; do ip netns exec "$SERVER_NS" sysctl -q -w "net.ipv4.conf.$p.rp_filter=0" 2>/dev/null || true; done
-for p in all mts2 "$CLIENT_TUN"; do ip netns exec "$CLIENT_NS" sysctl -q -w "net.ipv4.conf.$p.rp_filter=0" 2>/dev/null || true; done
+for p in all ut_v0 "$SERVER_TUN"; do ip netns exec "$SERVER_NS" sysctl -q -w "net.ipv4.conf.$p.rp_filter=0" 2>/dev/null || true; done
+for p in all ut_v1 "$CLIENT_TUN"; do ip netns exec "$CLIENT_NS" sysctl -q -w "net.ipv4.conf.$p.rp_filter=0" 2>/dev/null || true; done
 
-ip netns exec "$SERVER_NS" tc qdisc add dev mts1 root netem delay "$DELAY" rate "$RATE" limit "$QLIMIT" loss "${LOSS}%"
-ip netns exec "$CLIENT_NS" tc qdisc add dev mts2 root netem delay "$DELAY" rate "$RATE" limit "$QLIMIT" loss "${LOSS}%"
+ip netns exec "$SERVER_NS" tc qdisc add dev ut_v0 root netem delay "$DELAY" rate "$RATE" limit "$QLIMIT" loss "${LOSS}%"
+ip netns exec "$CLIENT_NS" tc qdisc add dev ut_v1 root netem delay "$DELAY" rate "$RATE" limit "$QLIMIT" loss "${LOSS}%"
 
 cap_pid=""
 if [[ "$CAPTURE" == "1" ]]; then
-  ip netns exec "$SERVER_NS" timeout "$TO" tcpdump -ni mts1 -v -c 250 > "$OUT_DIR/tun_capture.txt" 2>&1 &
+  ip netns exec "$SERVER_NS" timeout "$TO" tcpdump -ni ut_v0 -v -c 250 > "$OUT_DIR/tun_capture.txt" 2>&1 &
   cap_pid=$!
   sleep 0.3
 fi
@@ -88,7 +88,7 @@ if [[ -f "$OUT_DIR/tun_capture.txt" ]]; then
   echo "SACK_LINES $(grep -c 'sack' "$OUT_DIR/tun_capture.txt" || true)"
   echo "SYN_OPTIONS $(grep -m1 'Flags \[S\]' "$OUT_DIR/tun_capture.txt" | sed -n 's/.*options \[\([^]]*\)\].*/\1/p')"
 fi
-for pair in "$SERVER_NS:mts1" "$CLIENT_NS:mts2"; do
+for pair in "$SERVER_NS:ut_v0" "$CLIENT_NS:ut_v1"; do
   ns="${pair%%:*}"; dev="${pair##*:}"
   st=$(ip netns exec "$ns" tc -s qdisc show dev "$dev" 2>/dev/null | grep -m1 'Sent' || true)
   echo "QDISC_${dev} ${st:-none}"

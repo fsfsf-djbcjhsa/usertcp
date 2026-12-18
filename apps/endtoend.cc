@@ -589,7 +589,8 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
 
   {
     const char* v=getenv("TCPSTACK_RTO_MAX");
-    tcp.set_rto_max(v ? strtoull(v, nullptr, 10) : (g_opt_mode ? 20000 : 1000000));
+    const uint64_t rto_max_ms=v ? strtoull(v, nullptr, 10) : (g_opt_mode ? 20 : 1000);
+    tcp.set_rto_max(rto_max_ms*1000);
   }
   if(g_opt_mode){tcp.set_max_payload(MSS);tcp.set_initial_cwnd(60000);}
   if(getenv("TCPSTACK_PACE")) {tcp.set_pace(true);}
@@ -1043,6 +1044,7 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
       if (direct_out and not contiguous_accepted) {
 
         direct_out=false;
+        tcp.set_skip_payload(false);
       }
       if (direct_out and contiguous_accepted and not payload.empty()) {
 

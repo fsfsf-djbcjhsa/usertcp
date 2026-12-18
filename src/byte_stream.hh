@@ -54,7 +54,7 @@ public:
 };
 
 /*
- * read: 辅助函数（框架已提供）：从 ByteStream 的 Reader 中窥视并弹出
+ * read: 辅助函数：从 ByteStream 的 Reader 中窥视并弹出
  * 最多 max_len 个字节，装进字符串 out
  */
 void read(Reader& reader, uint64_t max_len, std::string& out);

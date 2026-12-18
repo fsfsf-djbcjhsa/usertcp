@@ -19,7 +19,7 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 - 标准模式默认：初始窗口 10 MSS（1460B），首丢前 credit 2×（慢启动），首次丢包后降为 1×。
 - Startup 排队丢包排水：仅当连接**首次丢包**发生在 Startup 且 RTT 已膨胀（`srtt > rtt_min + max(10ms, rtt_min/10)`）时，把 `gain_cc` 收到 1×bw 并保持 `2×rtt_min`；窗口内不叠乘退让，到点恢复 2.885×。首丢是随机误码的链路不触发，避免 RTT200+5% 组合档被误按住；无损长 RTT 的 Startup 过冲队列丢包则更快排空。
 - 稳态窗口余量：`TCPSTACK_CWND_GAIN` 默认 130（只用于 ProbeBW/巡航）；Startup/Drain 仍用 100，避免与 2.885× / 0.75× pacing 叠加过冲。RTprop 是最小 RTT、不含排队，1.0×BDP 窗口一点排队就卡在途量；留 30% 余量把窄链路填满，同时不放大启动期丢包。稳态窗口按 `bw_max×RTprop×1.3` 封顶，不跟着探测期 1.25× rate 放大到 1.625×BDP，只让 pacing 探路。
-- 丢包统一走 `cc_loss_punish_()`（SACK 洞 / dupack / RTO）：仅当判定为拥塞丢包时 `gain_cc ×0.85`，下限 600；窄链路（≤16Mbps）一律按拥塞处理，宽链路看丢包时在途是否顶满窗口。
+- 丢包入口统一走 `cc_loss_punish_()`（SACK 洞 / dupack / RTO）：只有首次丢包发生在 Startup 且 RTT 已膨胀时，才把 `gain_cc` 收到 1×bw 并保持 `2×rtt_min` 排水；窄链路（≤16Mbps）直接按拥塞丢包处理，宽链路看丢包时在途是否顶满窗口。当前版本不做稳态 ×0.85 退让。
 - 旧 CUBIC / PRR / ssthresh 代码已删除，不再存在「receive 改 cwnd、tick 又覆盖」的死分支。
 - 非标准增强模式（`TCPSTACK_OPT=1`）单独保留作实验，不在下面主表内；复现旧 opt 口径需带 `TCPSTACK_RTO_MAX=1000`。
 
@@ -38,8 +38,8 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 | 1MB @1Mbps | 9.388 | **9.078** | **9.078** |
 | 1MB @100Mbps | **0.805** | 0.926 | 0.965 |
 | 10MB @100Mbps | **1.632** | 1.735 | 1.770 |
-| 1MB 1% 丢包 | 2.689 | 3.720 | **2.653** |
-| 1MB 5% 丢包 | 2.846 | 13.041 | **2.825** |
+| 1MB 每方向 1% 丢包 | 2.689 | 3.720 | **2.653** |
+| 1MB 每方向 5% 丢包 | 2.846 | 13.041 | **2.825** |
 | 1MB RTT200 q48 | 3.314 | **3.203** | 3.243 |
 | 2MB RTT200 q48 | 5.732 | **5.395** | 5.433 |
 | 10MB @4Mbps | 22.844 | **22.331** | 22.898 |
@@ -62,7 +62,7 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 | 大小 / 校验 | `SIZE 1048576` / `MATCH YES`（seed MD5 `9834fccd0b6639ff0d4734c4a0ac238c`） |
 | 握手选项 | `mss 1400,wscale 7,sackOK,eol` |
 | SACK 证据 | tcpdump 抓到 `SACK_LINES 114` |
-| 队列丢包 | `mts1` dropped 193 pkts（数据方向），`mts2` dropped 62 pkts（ACK 方向） |
+| 队列丢包 | `ut_v0` dropped 193 pkts（数据方向），`ut_v1` dropped 62 pkts（ACK 方向） |
 | 服务端统计 | `STATS in_flight=0 win=61312 retrans_total=198` |
 
 本轮还通过该测试定位并修复：SACK 只有 4 块时，累计 ACK 前进后 `hole_retx_edge_` 未清零，导致后续洞被同一闸门挡住、只能等 RTO；已在 SACK 分支累计确认前进时清零。
@@ -113,20 +113,13 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 - 构建：`cmake -S . -B build && cmake --build build -j4`；静态优化二进制目标 `endtoend_optimized`。
 - 测试：`ctest --test-dir build --output-on-failure`，覆盖 ByteStream、Wrap32、Reassembler 与 TCPPeer 内存回环（含丢包重传）。
 - 验证：端到端文件传输均做全量 MD5 校验；benchmark 脚本与结果见 `bench/`。
-- 清理：`MAX_PAYLOAD_SIZE` 保持默认 1000；删除 `src/router.cc` 残留探针与全部 `.pre-*` / `.bak-*` 快照；删除发送端 CUBIC/PRR/ssthresh 死代码；修复 SACK 裁剪后重传登记起点不匹配（`retx_q_rename`）；热路径 `getenv` 改为进程级缓存。
 
 ## 主要开关
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| TCPSTACK_LOSS_GATE | 2000 | 丢包判据带宽门限（B/ms = 16Mbps）；低于它一律退让 |
-| TCPSTACK_NO_LOSS_ADAPT | 关 | 置 1 关闭「误码不退让」判据 |
-| TCPSTACK_NO_GAIN_CC | 关 | 置 1 关闭整个 gain 阶梯（对照用） |
-| TCPSTACK_NO_RECOVERY | 关 | 置 1 关闭标准模式 SACK 恢复 |
+| TCPSTACK_LOSS_GATE | 2000 | 丢包判据带宽门限（B/ms = 16Mbps）；低于它视为拥塞丢包 |
 | TCPSTACK_CWND_GAIN | 130 | 稳态在途窗口相对 rate×RTprop 的百分比（Startup/Drain 固定 100） |
-| TCPSTACK_BETA | 85 | 丢包退让系数（百分比） |
-| TCPSTACK_GAIN_FLOOR | 600 | 增益下限（千分比） |
-| TCPSTACK_HOLD_R | 8 | 退让后冻结加速的来回数 |
 | TCPSTACK_RTO_MAX | 1000 | RTO 上限（ms） |
 | TCPSTACK_NET_STATS | 关 | 打印 `STATS` 统计 |
 | TCPSTACK_HOLESTATS / BWTRACE / CWTRACE / PACETRACE / LOSSTRACE / RATEPROBE | 关 | 各类探针 |
@@ -147,6 +140,6 @@ bash bench/tun_loss.sh                  # 真实 tun 路径 5% 双向丢包 + SA
 
 ## 已知取舍与未解
 
-- 双流公平性：当前本地复测 1MB×2 同瓶颈总完成时间 5.078s vs BBR 4.873s / CUBIC 4.750s（落后 4%~7%；双流脚本尚未入库）。旧文档「总吞吐 74%」是历史版本口径，不代表当前代码。
+- 双流公平性：同栈 1MB×2 同瓶颈总完成时间 5.154s vs BBR 4.873s / CUBIC 4.790s（3 趟中位，慢约 5.8% / 7.6%；脚本见 `bench/fairness.sh`）；与 BBR 混跑的压制现象已由内核混跑对照确认是 BBRv1 固有偏斜。
 - 5% 对称高丢包经 SACK 采样修复后中位贴近 BBR，但单趟方差仍大（三趟 2.73/3.16/2.82s）；1% 档也受噪声影响；2MB RTT200 仍落后内核约 6%。
 - 16Mbps 门限是经验值；`TCPSTACK_OPT` 为实验模式，默认标准模式是主基准口径。
