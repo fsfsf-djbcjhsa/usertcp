@@ -16,7 +16,7 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 
 - 带宽发现用 BBR 式阶梯：Startup 2.885× → Drain 0.75× 排空 → ProbeBW `[1.25×, 0.75×, 1.0× ×6]`；带宽平台期连续 2 轮不涨即退出 Startup（BBRv1 为 3 轮），少灌一轮 2.885× 过冲。
 - 带宽采样：每张 ACK 对累计确认段与 SACK 整段收下的原始段都采一次（微秒分母，重传段按 Karn 排除）；SACK 采样必须在删段之前做——此前 5% 丢包时乱序段先被 SACK 清掉，累计确认处只剩重传段可采，`bw_max` 卡在早期低值，`cwnd` 从 80KB 掉到 20KB 并触发 5~11 次 RTO。
-- 标准模式默认：初始窗口 10 MSS（1460B），首丢前 credit 2×（慢启动），首次丢包后降为 1×。
+- 标准模式默认：初始窗口 10 MSS（1460B）；发送额度 `send_quota_` 随每次新 ACK 增加 `deliv_new`，上限 `min(cwnd, 对端窗口)`；`first_loss_` 仅用于 Startup 首丢排水判定。
 - Startup 排队丢包排水：仅当连接**首次丢包**发生在 Startup 且 RTT 已膨胀（`srtt > rtt_min + max(10ms, rtt_min/10)`）时，把 `gain_cc` 收到 1×bw 并保持 `2×rtt_min`；窗口内不叠乘退让，到点恢复 2.885×。首丢是随机误码的链路不触发，避免 RTT200+5% 组合档被误按住；无损长 RTT 的 Startup 过冲队列丢包则更快排空。
 - 稳态窗口余量：`TCPSTACK_CWND_GAIN` 默认 130（只用于 ProbeBW/巡航）；Startup/Drain 仍用 100，避免与 2.885× / 0.75× pacing 叠加过冲。RTprop 是最小 RTT、不含排队，1.0×BDP 窗口一点排队就卡在途量；留 30% 余量把窄链路填满，同时不放大启动期丢包。稳态窗口按 `bw_max×RTprop×1.3` 封顶，不跟着探测期 1.25× rate 放大到 1.625×BDP，只让 pacing 探路。
 - 丢包入口统一走 `cc_loss_punish_()`（SACK 洞 / dupack / RTO）：只有首次丢包发生在 Startup 且 RTT 已膨胀时，才把 `gain_cc` 收到 1×bw 并保持 `2×rtt_min` 排水；窄链路（≤16Mbps）直接按拥塞丢包处理，宽链路看丢包时在途是否顶满窗口。当前版本不做稳态 ×0.85 退让。
@@ -49,24 +49,26 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 1. **领先的档位**：64KB@4M（0.467s，快约 19%）、100Mbps 两档（1MB 0.805s 快 13%~17%；10MB 1.632s 快 5.9%~7.8%）。
 2. **丢包档**：1% 丢包 2.689s（CUBIC 3.720s、BBR 2.653s，仅落后 1.4%）；5% 丢包 2.846s（CUBIC 13.041s、BBR 2.825s，落后 0.7%）；SACK 删段前带宽采样保持有效。
 3. **长 RTT 无损档**：Startup 首丢排队排水后，RTT200 1MB 由 3.566→3.314s（-7.1%，三趟 3.281~3.337s；CUBIC 3.203s，+3.5%；BBR 3.243s，+2.2%）；RTT200 2MB 5.732s（三趟 5.669~5.791s；CUBIC 5.395s，+6.2%；BBR 5.433s，+5.5%），与上一轮 5.734s 持平；追加 5 趟后合并 8 趟中位 5.671s（vs CUBIC +5.1%）。
-4. **长 RTT + 高丢包组合**：RTT200 + 双向 5% 下，1MB 7 趟中位 3.671s（BBR 3.521s，+4.3%；三趟常规档 2.846s 与 BBR 2.825s 接近；组合档 7 趟 3.467~6.001s，中位 3.671s，偶发 6s 离群）；2MB 3 趟中位 6.338s（BBR 5.945s，+6.6%）。
+4. **长 RTT + 高丢包组合**：RTT200 + 双向 5% 下，1MB 7 趟中位 3.671s（BBR 3.521s，+4.3%；三趟常规档 2.846s 与 BBR 2.825s 接近；组合档 7 趟 3.467~6.001s，中位 3.671s，偶发 6s 离群）；2MB 3 趟中位 6.338s（BBR 5.945s，+6.6%）。该组合档未保留仓库内原始日志，复现命令见 `bench/README.md`。
 5. **其余档位**：1MB@4M 2.711s（落后 3.3%），1MB@1M 9.388s（落后 3.4%），10MB@4M 22.844s（比 BBR 快 0.2%，落后 CUBIC 2.3%）。
 
 ## 真实 tun 路径验证（非 UDP 隧道）
 
 `bench/tun_loss.sh`：1MB、20Mbit、5ms、limit32、双向 5% 丢包、超时 90s。
 
-| 项目 | 结果 |
+| 项目 | 结果（2026-12-18 复测 3 趟） |
 |---|---|
-| 时间 / 返回码 | `TIME 12.777` / `RCS 0`（原始输出 `bench/results-extra-2026-12-16.log:371`） |
+| 时间 / 返回码 | `TIME 11.125 / 11.285 / 17.316`（中位 `11.285`）/ `RCS 0`（原始输出 `bench/results-tun-2026-12-18.log`） |
 | 大小 / 校验 | `SIZE 1048576` / `MATCH YES`（seed MD5 `9834fccd0b6639ff0d4734c4a0ac238c`） |
 | 握手选项 | `mss 1400,wscale 7,sackOK,eol` |
-| SACK 证据 | tcpdump 抓到 `SACK_LINES 88` |
-| 队列丢包 | `ut_v0` dropped 208 pkts（数据方向），`ut_v1` dropped 65 pkts（ACK 方向） |
+| SACK 证据 | tcpdump 抓到 `SACK_LINES 88~106` |
+| 队列丢包 | `ut_v0` dropped 395~617 pkts（数据方向），`ut_v1` dropped 54~80 pkts（ACK 方向） |
 
-更早一轮曾测得 `TIME 12.427`、`SACK_LINES 114`、dropped 193/62，但那一轮的原始 stdout 没有入库（当前 `bench/tun_loss.sh` 也不再打印 `STATS` 行），因此本文档统一以有日志可查的 12.777 为准。
+复测前发现并修复两处发送端缺陷：① 标准模式改造时把非标准（TUN 直通）路径的发送额度也改成 `send_quota_` 信用累积，窗口重开后额度重复累加、允许超窗发送，随后在窗口边界停等（90s 只传约 180KB）——已改为按「对端通告窗口 − 在途」直接推导；② 窗口更新阈值 `field>last_wu_field_+1024` 用的是缩放后的窗口字段，wscale=7 时字段上限只有 500、条件永远不成立——已改为 `field/4` 的相对阈值。
 
-本轮还通过该测试定位并修复：SACK 只有 4 块时，累计 ACK 前进后 `hole_retx_edge_` 未清零，导致后续洞被同一闸门挡住、只能等 RTO；已在 SACK 分支累计确认前进时清零。
+该测试此前还定位并修复：SACK 只有 4 块时，累计 ACK 前进后 `hole_retx_edge_` 未清零，导致后续洞被同一闸门挡住、只能等 RTO；已在 SACK 分支累计确认前进时清零。
+
+2026-12-16 旧版发送端曾测得 `TIME 12.777`、`SACK_LINES 88`、dropped 208 / 65（`bench/results-extra-2026-12-16.log:371`）；更早一轮 `TIME 12.427` 没有原始 stdout 入库。
 
 
 ## 补充测试（2026-12-16：非理想链路 / 并发 / 长流）
@@ -101,9 +103,9 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 
 ### 长流与稳定性
 
-- 64MB @100Mbps q50000 RTT100（3 趟）：usertcp 6.497s（6.489~6.504）、CUBIC 6.466s、BBR 6.500s，均校验通过，长流吞吐与内核基本一致。
+- 64MB @100Mbps q50000 RTT100（3 趟）：usertcp 6.497s（6.489~6.504）、CUBIC 6.465s、BBR 6.500s，均校验通过，长流吞吐与内核基本一致。
 - RTT200 2MB 追加 5 趟：5.673 / 5.881 / 5.665 / 5.661 / 5.666s，中位 5.666s；合并主表 3 趟共 8 趟中位 5.671s（vs CUBIC 5.395s，+5.1%），主表 5.732s 是偏上样本。
-- `bench/tun_loss.sh` 回归与上面「真实 tun 路径验证」是同一轮：`TIME 12.777`、`RCS 0`、`MATCH YES`、`SACK_LINES 88`、两端 qdisc dropped 208 / 65，原始输出见 `bench/results-extra-2026-12-16.log`。
+- `bench/tun_loss.sh` 回归与上面「真实 tun 路径验证」是同一轮：3 趟 `TIME 11.125 / 11.285 / 17.316`（中位 11.285）、`RCS 0`、`MATCH YES`、`SACK_LINES 88~106`、两端 qdisc dropped 395~617 / 54~80，原始输出见 `bench/results-tun-2026-12-18.log`。
 
 ### 补测暴露的剩余短板
 
@@ -112,7 +114,7 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 ## 构建与验证
 
 - 构建：`cmake -S . -B build && cmake --build build -j4`；静态优化二进制目标 `endtoend_optimized`。
-- 测试：`ctest --test-dir build --output-on-failure`，覆盖 ByteStream、Wrap32、Reassembler（含超长 skip）、InternetChecksum（分段/1MB 输入）、TCPPeer 内存回环（含丢包重传）与零窗口 persist。
+- 测试：`ctest --test-dir build --output-on-failure`，覆盖 ByteStream、Wrap32、Reassembler（含超长 skip）、InternetChecksum（分段/1MB 输入）、TCPPeer 内存回环（含丢包重传）、零窗口 persist 与 persist 探针不退避。
 - 验证：端到端文件传输均做全量 MD5 校验；benchmark 脚本与结果见 `bench/`。
 
 ## 主要开关
@@ -150,5 +152,5 @@ bash bench/tun_loss.sh                  # 真实 tun 路径 5% 双向丢包 + SA
 ## 已知取舍与未解
 
 - 双流公平性：同栈 1MB×2 同瓶颈总完成时间 5.154s vs BBR 4.873s / CUBIC 4.790s（3 趟中位，慢约 5.8% / 7.6%；脚本见 `bench/fairness.sh`）；与 BBR 混跑的压制现象已由内核混跑对照确认是 BBRv1 固有偏斜。
-- 5% 对称高丢包经 SACK 采样修复后中位贴近 BBR，但单趟方差仍大（三趟 2.73/3.16/2.82s）；1% 档也受噪声影响；2MB RTT200 仍落后内核约 6%。
+- 5% 对称高丢包经 SACK 采样修复后中位贴近 BBR，但单趟方差仍大（三趟 3.048/2.846/2.759s，见 `bench/results-2026-12-16.log`）；1% 档也受噪声影响；2MB RTT200 仍落后内核约 6%。
 - 16Mbps 门限是经验值；`TCPSTACK_OPT` 为实验模式，默认标准模式是主基准口径。

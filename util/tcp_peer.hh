@@ -49,7 +49,9 @@ public:
   void send_window_update(const TransmitFunction& transmit)
   {
     const auto field=receiver_.send().window_size;
-    if (field>last_wu_field_+1024 or (field>0 and receiver_.writer().is_closed())) {
+    const uint64_t thresh=std::max<uint64_t>(1, field/4);
+    if ((field>last_wu_field_ and (last_wu_field_==0 or field-last_wu_field_>=thresh))
+        or (field>0 and receiver_.writer().is_closed())) {
       send(sender_.make_empty_message(), transmit);
     }
   }

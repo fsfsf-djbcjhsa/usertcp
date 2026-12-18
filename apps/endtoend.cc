@@ -1144,9 +1144,9 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
   {
     char zc_path[128];
     if (conn_id>=0) {
-      snprintf(zc_path, sizeof(zc_path), "/tmp/usertcp_zc_4384_%d", conn_id);
+      snprintf(zc_path, sizeof(zc_path), "/tmp/usertcp_zc_%s_%d", bounce_port.c_str(), conn_id);
     } else {
-      snprintf(zc_path, sizeof(zc_path), "/tmp/usertcp_zc_%s", is_client ? "4384" : "4384");
+      snprintf(zc_path, sizeof(zc_path), "/tmp/usertcp_zc_%s", bounce_port.c_str());
     }
     if (not is_client) {
       shm.area->zc_flag.store(src ? 1 : 2, std::memory_order_release);
@@ -1447,7 +1447,7 @@ int main(int argc, char* argv[])
 
     if (getenv("TCPSTACK_CONCURRENCY")) {
       char ctl_path[64];
-      snprintf(ctl_path, sizeof(ctl_path), "/tmp/usertcp_ctl_4384");
+      snprintf(ctl_path, sizeof(ctl_path), "/tmp/usertcp_ctl_%s", args[3]);
       if (is_client) {
         const int conn_id=int(getpid()&0x7fffffff);
         int sock=::socket(AF_UNIX, SOCK_STREAM, 0);

@@ -25,3 +25,7 @@ add_test(NAME tcp_zero_window COMMAND test_tcp_zero_window)
 add_executable(test_checksum_fold checksum_fold.cc)
 target_link_libraries(test_checksum_fold PRIVATE usertcp_debug util_debug)
 add_test(NAME checksum_fold COMMAND test_checksum_fold)
+
+add_executable(test_tcp_persist_probe tcp_persist_probe.cc)
+target_link_libraries(test_tcp_persist_probe PRIVATE usertcp_debug util_debug)
+add_test(NAME tcp_persist_probe COMMAND test_tcp_persist_probe)

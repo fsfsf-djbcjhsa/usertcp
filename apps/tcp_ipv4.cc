@@ -97,7 +97,7 @@ tuple<TCPConfig, FdAdapterConfig, bool, const char*> get_config(const span<char*
       curr+=2;
 
     } else if (strncmp("-d", args[curr], 3)==0) {
-      check_argc(args, curr, "ERROR: -t requires one argument.");
+      check_argc(args, curr, "ERROR: -d requires one argument.");
       tundev=args[curr+1];
       curr+=2;
 
@@ -110,7 +110,7 @@ tuple<TCPConfig, FdAdapterConfig, bool, const char*> get_config(const span<char*
       curr+=2;
 
     } else if (strncmp("-Ld", args[curr], 3)==0) {
-      check_argc(args, curr, "ERROR: -Lu requires one argument.");
+      check_argc(args, curr, "ERROR: -Ld requires one argument.");
       const float lossrate=strtof(args[curr+1], nullptr);
       using LossRateDnT=decltype(c_filt.loss_rate_dn);
       c_filt.loss_rate_dn

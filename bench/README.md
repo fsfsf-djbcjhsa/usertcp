@@ -74,7 +74,7 @@ bash bench/tun_loss.sh
 - 补充测试（`fairness.sh` / `impair.sh` / 64MB 长流 / tun / RTT200 2MB 稳定性）：原始输出在 `results-extra-2026-12-16.log`，结论与表格见 `PERFORMANCE.md`「补充测试」一节。
 
 - `bash bench/run_all.sh 3`：30 行结果完整（稳态 `cwnd_gain=130` + Startup 平台期 2 轮 + ProbeBW 窗口封顶 1.3×BDP + SACK 删段前带宽采样 + Startup 首丢排队排水），中位值表见仓库根目录 `PERFORMANCE.md`；原始输出在 `results-2026-12-16.log`。
-- RTT200 + 双向 5% 组合：`LOSS=5 RATE=4mbit QLIMIT=48 DELAY=100ms FILE=bench/seeds/1m.bin TIMEOUT=80 bash bench/drop_std.sh`（1MB 7 趟中位 3.671s，BBR 3.521s；2MB 3 趟 6.338s vs 5.945s）。
-- `bash bench/tun_loss.sh`（1MB / 20Mbit / 5ms / limit32 / 双向 5% 丢包）：
-  `TIME 12.777`、`RCS 0`、`SIZE 1048576`、`MATCH YES`、`SACK_LINES 88`、
-  `SYN_OPTIONS mss 1400,wscale 7,sackOK,eol`；两端 qdisc dropped 208 / 65。
+- RTT200 + 双向 5% 组合：`LOSS=5 RATE=4mbit QLIMIT=48 DELAY=100ms FILE=bench/seeds/1m.bin TIMEOUT=80 bash bench/drop_std.sh`（1MB 7 趟中位 3.671s，BBR 3.521s；2MB 3 趟 6.338s vs 5.945s；该组数字未附仓库内原始日志）。
+- `bash bench/tun_loss.sh`（1MB / 20Mbit / 5ms / limit32 / 双向 5% 丢包，2026-12-18 复测 3 趟，见 `results-tun-2026-12-18.log`）：
+  `TIME 11.125 / 11.285 / 17.316`（中位 `11.285`）、`RCS 0`、`SIZE 1048576`、`MATCH YES`、`SACK_LINES 88~106`、
+  `SYN_OPTIONS mss 1400,wscale 7,sackOK,eol`；两端 qdisc dropped 395~617 / 54~80。

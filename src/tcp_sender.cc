@@ -31,10 +31,11 @@ uint64_t TCPSender::consecutive_retransmissions() const
   return consec_retx_;
 }
 
-// 启用数据面标准模式：1460 字节段、pacing、发送额度与 BBR 控制
+// 启用数据面；v 为 true 时切到标准模式：1460 字节段、pacing、发送额度与 BBR 控制
 void TCPSender::set_std_mode(bool v)
 {
   std_mode_=v;
+  cwnd_init_=true;
   if(v){
     max_payload_=1460;
     cwnd_=1460*(getenv("TCPSTACK_BIGIW")?41:10);
@@ -52,19 +53,28 @@ void TCPSender::set_std_mode(bool v)
 void TCPSender::push(const TransmitFunction& transmit)
 {
   const uint64_t cap=window_size_==0 ? 1 : window_size_;
-  const uint64_t quota_limit=cwnd_init_ ? min(cwnd_,cap) : cap;
-  if(!send_quota_ready_){
-    send_quota_=quota_limit;
-    send_quota_limit_=quota_limit;
-    send_quota_ready_=true;
-  } else {
-    if(quota_limit>send_quota_limit_){send_quota_+=quota_limit-send_quota_limit_;}
-    else if(quota_limit<send_quota_limit_){
-      const uint64_t d=send_quota_limit_-quota_limit;
-      send_quota_=send_quota_>d ? send_quota_-d : 0;
+  if(cwnd_init_){
+    const uint64_t quota_limit=min(cwnd_,cap);
+    if(!send_quota_ready_){
+      send_quota_=quota_limit;
+      send_quota_limit_=quota_limit;
+      send_quota_ready_=true;
+    } else {
+      if(quota_limit>send_quota_limit_){send_quota_+=quota_limit-send_quota_limit_;}
+      else if(quota_limit<send_quota_limit_){
+        const uint64_t d=send_quota_limit_-quota_limit;
+        send_quota_=send_quota_>d ? send_quota_-d : 0;
+      }
+      send_quota_limit_=quota_limit;
+      if(send_quota_>quota_limit){send_quota_=quota_limit;}
     }
-    send_quota_limit_=quota_limit;
-    if(send_quota_>quota_limit){send_quota_=quota_limit;}
+  } else {
+    // 非标准模式（TUN 直通路径）：额度直接按「对端通告窗口 − 在途」推导，
+    // 与旧引擎 send_win 口径一致，避免窗口重开时额度重复累积导致超窗发送
+    const uint64_t inflight=next_abs_>acked_abs_ ? next_abs_-acked_abs_ : 0;
+    send_quota_=cap>inflight ? cap-inflight : 0;
+    send_quota_limit_=cap;
+    send_quota_ready_=true;
   }
   uint64_t& quota=send_quota_;
 
@@ -220,10 +230,11 @@ void TCPSender::handle_ack(uint64_t new_acked, const TCPReceiverMessage& msg, ui
   {
     const uint64_t now=timestamp_us();
     for(int k=0; k<hi; ++k){
+      if(segs_[k].retx_cnt){continue;}  // 重传段按 Karn 排除
       const uint64_t rtt=now-segs_[k].sent_us;
       rtt_sum_us_+=rtt; ++rtt_samples_;
-      if(!segs_[k].retx_cnt && rtt<rtt_min_us_){rtt_min_us_=rtt;}
-      if((ewma_on_||std_mode_)&&!segs_[k].retx_cnt){
+      if(rtt<rtt_min_us_){rtt_min_us_=rtt;}
+      if(ewma_on_||std_mode_){
         if(ewma_srtt_==0){ewma_srtt_=rtt;ewma_var_=rtt/2;}
         else {
           const uint64_t dev=ewma_srtt_>rtt ? ewma_srtt_-rtt : rtt-ewma_srtt_;
@@ -287,6 +298,11 @@ void TCPSender::handle_sack(const TCPReceiverMessage& msg, uint64_t new_acked, u
   delivered_abs_+=deliv_new;
   if(send_quota_ready_ && deliv_new>0){send_quota_+=deliv_new;}
   if(!msg.sack_.empty()){
+    uint64_t rack_right_us=0;
+    {
+      const auto it=partition_point(segs_.begin(),segs_.end(),[&](const SegEntry& e){return e.end<sack_high;});
+      if(it!=segs_.end()&&it->end==sack_high){rack_right_us=it->sent_us;}
+    }
     bool any_dead=false;
     for(auto& [k, v] : msg.sack_){
       for(size_t i=0; i<segs_.size(); ++i){
@@ -325,6 +341,10 @@ void TCPSender::handle_sack(const TCPReceiverMessage& msg, uint64_t new_acked, u
     if(any_dead){
       segs_.erase(remove_if(segs_.begin(),segs_.end(),[](const SegEntry& e){return e.dead;}),segs_.end());
     }
+    if(sack_high>rack_high_){
+      rack_high_=sack_high;
+      if(rack_right_us){rack_xmit_us_=rack_right_us;}
+    }
 
     if(new_acked>acked_abs_){hole_retx_edge_=0;}
     const uint64_t hole_start=msg.sack_.begin()->first;
@@ -355,11 +375,6 @@ void TCPSender::handle_sack(const TCPReceiverMessage& msg, uint64_t new_acked, u
       if(std_mode_){
         cc_loss_punish_(new_acked);
         if(pace_on_){pace_tokens_=min<uint64_t>(pace_tokens_, cwnd_);}
-      }
-      if(sack_high>rack_high_){
-        rack_high_=sack_high;
-        size_t lo=partition_point(segs_.begin(),segs_.end(),[&](const SegEntry& e){return e.end<sack_high;})-segs_.begin();
-        if(lo<segs_.size()&&segs_[lo].end==sack_high){rack_xmit_us_=segs_[lo].sent_us;}
       }
     }
   }
@@ -441,7 +456,7 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
           for(const auto& e : retx_q_){
             if(e.seg_start<acked_abs_){continue;}
             const size_t q=find_seg_by_start(e.seg_start);
-            if(q<segs_.size()){qbytes+=segs_[q].end-segs_[q].msg.sequence_length();}
+            if(q<segs_.size()){qbytes+=segs_[q].msg.sequence_length();}
           }
           const uint64_t raw=next_abs_-acked_abs_;
           const uint64_t infl=(raw>pipe_sacked_+qbytes)?(raw-pipe_sacked_-qbytes):0;
@@ -493,7 +508,7 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
     const uint64_t thr=std_mode_ ? std::max<uint64_t>(20000, std::min<uint64_t>(srtt+srtt/2, rto_us_*2/5))
                                  : std::max<uint64_t>(20000, srtt+srtt/2);
     const uint64_t now=timestamp_us();
-    if(cwnd_init_ && rto_elapsed_us_<rto_us_&&stall_us_>=thr&&last_probe_us_>=thr){
+    if(cwnd_init_ && window_size_>0 && rto_elapsed_us_<rto_us_&&stall_us_>=thr&&last_probe_us_>=thr){
       transmit(segs_[0].msg);
       segs_[0].sent_us=now;
       ++segs_[0].retx_cnt;
@@ -553,7 +568,7 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
     const uint64_t now=timestamp_us();
     if(window_size_==0){
       // 零窗口 persist：只发 1 字节探测，不计入连续重传上限（也不触发
-      // rto_fired_ 的整窗重传），避免对端长时间不开窗时把正常连接判死
+      // rto_fired_ 的整窗重传），且不翻倍 RTO（0 窗口按 1 字节处理但不退避）
       TCPSenderMessage probe=segs_[0].msg;
       if(probe.ext_payload.size()>1){probe.ext_payload=probe.ext_payload.substr(0,1);}
       if(probe.payload.size()>1){probe.payload.resize(1);}
@@ -564,7 +579,6 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
       rto_elapsed_us_=0;
       stall_us_=0;
       last_probe_us_=0;
-      rto_us_=std::min<uint64_t>(rto_max_us_, rto_us_*2);
       return;
     }
     transmit(segs_[0].msg);
@@ -579,7 +593,7 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
     rto_fired_=true;
 
     rto_us_=std::min<uint64_t>(rto_max_us_, rto_us_*2);
-    if(cwnd_init_ && consec_retx_>TCPConfig::MAX_RETX_ATTEMPTS){
+    if(consec_retx_>TCPConfig::MAX_RETX_ATTEMPTS){
 
       reader().set_error();
       writer().set_error();

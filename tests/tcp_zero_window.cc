@@ -20,7 +20,7 @@ int main()
 
   TCPPeer peer(cfg);
   peer.set_std_mode(true);
-  peer.set_rto_max(20000);  // 把 RTO 上限压到 20ms，让退避在毫秒级跑满 9 次
+  peer.set_rto_max(20000);  // 把 RTO 上限压到 20ms，缩短 persist 探询间隔
 
   // TCPMessage 里的 sender 常是对调用方局部变量的借用，回调返回就悬空；
   // 这里要留档后读，必须先拷成自有副本
@@ -63,7 +63,7 @@ int main()
   close_window.receiver.get_mut()=TCPReceiverMessage {syn_seq+2, 0};
   peer.receive(std::move(close_window), tx);
 
-  // 200 跳 × 20ms = 4s：RTO 上限 20ms，退避足够跑满 9 次
+  // 200 跳 × 20ms = 4s：零窗口 persist 探针期间不累加连续重传次数
   for (int i=0; i<200; ++i) {
     peer.tick(20, tx);
     peer.push(tx);

@@ -45,7 +45,7 @@ cmake --build build -j4
 ctest --test-dir build --output-on-failure
 ```
 
-测试覆盖 ByteStream、Wrap32 回绕、Reassembler 乱序重组与超长 skip 边界、校验和分段/超长输入，以及两个 TCPPeer 的内存回环传输、丢包重传和零窗口 persist。
+测试覆盖 ByteStream、Wrap32 回绕、Reassembler 乱序重组与超长 skip 边界、校验和分段/超长输入，以及两个 TCPPeer 的内存回环传输、丢包重传、零窗口 persist 与 persist 探针不退避。
 
 ## 性能测试
 
@@ -61,7 +61,7 @@ ctest --test-dir build --output-on-failure
 | 1MB RTT 200ms q48 | 3.314 | **3.203** | 3.243 |
 | 2MB RTT 200ms q48 | 5.732 | **5.395** | 5.433 |
 
-真实 TUN 路径（1MB、20Mbit、5ms、双向 5% 丢包）完整传送并校验通过：`12.777s`、`MATCH YES`，抓包统计到 88 行 SACK，两端 qdisc dropped 208 / 65。
+真实 TUN 路径（1MB、20Mbit、5ms、双向 5% 丢包，2026-12-18 复测 3 趟）完整传送并校验通过：`TIME 11.125 / 11.285 / 17.316`（中位 `11.285s`）、`MATCH YES`，抓包统计到 88~106 行 SACK，两端 qdisc dropped 395~617 / 54~80，原始输出见 `bench/results-tun-2026-12-18.log`。
 
 完整十档数据、非理想链路（乱序/抖动/突发丢包）、双流公平性与设计细节见 [PERFORMANCE.md](PERFORMANCE.md)，脚本用法见 [bench/README.md](bench/README.md)。
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <bit>
 #include <cstdint>
 #include <cstring>
 #include <ranges>
@@ -23,7 +24,8 @@ public:
     }
 
     // 性能优化：8 字节块 + 4 条独立累加链（打破 sum_ 串行依赖），每 4096 块折叠防溢出
-    {
+    // 该快速路径依赖小端字节序，大端平台自动退回下面的 2 字节循环
+    if constexpr (std::endian::native==std::endian::little) {
       uint32_t acc0=0, acc1=0, acc2=0, acc3=0;
       uint64_t i=0;
       while (data.size()>=8) {

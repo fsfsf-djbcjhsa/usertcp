@@ -48,8 +48,8 @@ public:
 
   uint64_t max_payload_=TCPConfig::MAX_PAYLOAD_SIZE;  // 最大段负载字节数
 
-    // 设置 RTO 上限并启用数据面模式
-void set_rto_max(uint64_t rto_us){rto_max_us_=rto_us;rto_adaptive_=true;cwnd_init_=true;}
+    // 设置 RTO 上限并启用自适应 RTO
+void set_rto_max(uint64_t rto_us){rto_max_us_=rto_us;rto_adaptive_=true;}
 
     // 设置初始拥塞窗口
 void set_initial_cwnd(uint64_t v){cwnd_=v;}
@@ -57,7 +57,7 @@ void set_initial_cwnd(uint64_t v){cwnd_=v;}
     // 开关 pacing 并重置令牌
 void set_pace(bool v){pace_on_=v;pace_tokens_=cwnd_;}
 
-    // 启用或关闭标准数据面模式
+    // 启用数据面；v 为 true 时切到标准模式参数基线
 void set_std_mode(bool v);
   bool std_mode() const {return std_mode_;}
 
