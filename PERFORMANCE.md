@@ -111,6 +111,7 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 ## 构建与验证
 
 - 构建：`cmake -S . -B build && cmake --build build -j4`；静态优化二进制目标 `endtoend_optimized`。
+- 测试：`ctest --test-dir build --output-on-failure`，覆盖 ByteStream、Wrap32、Reassembler 与 TCPPeer 内存回环（含丢包重传）。
 - 验证：端到端文件传输均做全量 MD5 校验；benchmark 脚本与结果见 `bench/`。
 - 清理：`MAX_PAYLOAD_SIZE` 保持默认 1000；删除 `src/router.cc` 残留探针与全部 `.pre-*` / `.bak-*` 快照；删除发送端 CUBIC/PRR/ssthresh 死代码；修复 SACK 裁剪后重传登记起点不匹配（`retx_q_rename`）；热路径 `getenv` 改为进程级缓存。
 

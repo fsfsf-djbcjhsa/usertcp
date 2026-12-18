@@ -16,9 +16,13 @@ include(etc/scanners.cmake)
 
 include_directories("${PROJECT_SOURCE_DIR}/util")
 include_directories("${PROJECT_SOURCE_DIR}/src")
+include(CTest)
 
 add_subdirectory("${PROJECT_SOURCE_DIR}/util")
 add_subdirectory("${PROJECT_SOURCE_DIR}/src")
 add_subdirectory("${PROJECT_SOURCE_DIR}/apps")
+if(BUILD_TESTING)
+  add_subdirectory("${PROJECT_SOURCE_DIR}/tests")
+endif()
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)

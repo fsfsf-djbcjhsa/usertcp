@@ -1,0 +1,15 @@
+add_executable(test_byte_stream byte_stream_flow.cc)
+target_link_libraries(test_byte_stream PRIVATE usertcp_debug util_debug)
+add_test(NAME byte_stream_flow COMMAND test_byte_stream)
+
+add_executable(test_wrapping_sequence wrapping_sequence.cc)
+target_link_libraries(test_wrapping_sequence PRIVATE usertcp_debug util_debug)
+add_test(NAME wrapping_sequence COMMAND test_wrapping_sequence)
+
+add_executable(test_reassembler_order reassembler_order.cc)
+target_link_libraries(test_reassembler_order PRIVATE usertcp_debug util_debug)
+add_test(NAME reassembler_order COMMAND test_reassembler_order)
+
+add_executable(test_tcp_loopback tcp_loopback.cc)
+target_link_libraries(test_tcp_loopback PRIVATE usertcp_debug util_debug)
+add_test(NAME tcp_loopback COMMAND test_tcp_loopback)
