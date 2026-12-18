@@ -1,0 +1,594 @@
+#include "tcp_sender.hh"
+
+#include "debug.hh"
+#include "tcp_config.hh"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <deque>
+
+// TCP 发送端
+using namespace std;
+
+// 单调时钟（us）
+static inline uint64_t timestamp_us()
+{
+  return std::chrono::duration_cast<std::chrono::microseconds>(
+           std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// 返回在途未确认字节数
+uint64_t TCPSender::sequence_numbers_in_flight() const
+{
+  return next_abs_-acked_abs_;
+}
+
+// 返回连续 RTO 次数
+uint64_t TCPSender::consecutive_retransmissions() const
+{
+  return consec_retx_;
+}
+
+// 启用数据面标准模式：1460 字节段、pacing、发送额度与 BBR 控制
+void TCPSender::set_std_mode(bool v)
+{
+  std_mode_=v;
+  if(v){
+    max_payload_=1460;
+    cwnd_=1460*(getenv("TCPSTACK_BIGIW")?41:10);
+    pace_on_=true;
+    cwnd_init_=true;
+    {const char* rc=getenv("TCPSTACK_RETX_CAP");retx_cap_= rc? strtoull(rc,nullptr,10) : 0;}
+    send_quota_=0;
+    send_quota_limit_=0;
+    send_quota_ready_=false;
+    pace_tokens_=cwnd_;
+  }
+}
+
+// 发送（data）
+void TCPSender::push(const TransmitFunction& transmit)
+{
+  const uint64_t cap=window_size_==0 ? 1 : window_size_;
+  const uint64_t quota_limit=cwnd_init_ ? min(cwnd_,cap) : cap;
+  if(!send_quota_ready_){
+    send_quota_=quota_limit;
+    send_quota_limit_=quota_limit;
+    send_quota_ready_=true;
+  } else {
+    if(quota_limit>send_quota_limit_){send_quota_+=quota_limit-send_quota_limit_;}
+    else if(quota_limit<send_quota_limit_){
+      const uint64_t d=send_quota_limit_-quota_limit;
+      send_quota_=send_quota_>d ? send_quota_-d : 0;
+    }
+    send_quota_limit_=quota_limit;
+    if(send_quota_>quota_limit){send_quota_=quota_limit;}
+  }
+  uint64_t& quota=send_quota_;
+  uint64_t retx_bytes=0;
+  bool had_retx=false;
+
+  while(!retx_q_.empty()){
+    const uint64_t sb=retx_q_.front().seg_start;
+    if(sb<acked_abs_){retx_q_pop_front();continue;}
+    const size_t q=find_seg_by_start(sb);
+    if(q==segs_.size()){retx_q_pop_front();continue;}
+    TCPSenderMessage& rm=segs_[q].msg;
+    const uint64_t rlen=rm.sequence_length();
+    if(rlen>quota){break;}
+    if(pace_on_ && pace_tokens_<rlen){break;}
+    transmit(rm);
+    had_retx=true;
+    segs_[q].sent_us=timestamp_us();
+    ++segs_[q].retx_cnt;++total_retx_;
+    quota-=rlen;
+    retx_bytes+=rlen;
+    if(pace_on_){pace_tokens_=pace_tokens_>rlen?pace_tokens_-rlen:0;}
+    retx_q_pop_front();
+    if(not rto_running_){rto_running_=true;rto_elapsed_us_=0;}
+  }
+  if(!retx_q_.empty()){return;}
+
+  // 有余额则只受cwdn限制
+  if(had_retx && cwnd_init_ && quota>0){
+    quota=cwnd_>retx_bytes ? cwnd_-retx_bytes : 0;
+  }
+
+  while(quota>0){
+    uint64_t room=quota;
+    uint64_t seg_max=max_payload_;
+    if(next_abs_==0){
+      room=room>0?room-1:0;
+      seg_max=seg_max>0?seg_max-1:0;
+    }
+    const uint64_t buffered=ext_src_.empty() ? input_.reader().bytes_buffered()
+                                               : (ext_src_.size()-ext_taken_);
+    const uint64_t len=min({seg_max,buffered,room});
+    const bool src_done=ext_src_.empty()
+                            ? (writer().is_closed()&&reader().bytes_buffered()<=len)
+                            : (ext_taken_+len>=ext_src_.size());
+    const uint64_t base_need=len+(next_abs_==0 ? 1 : 0);
+    const bool want_fin=(src_done&&len<room&&!fin_sent_&&base_need<quota);
+    if(len==0&&next_abs_!=0&&!want_fin){break;}
+    const uint64_t need=base_need+(want_fin ? 1 : 0);
+    if(need>quota){break;}
+    if(pace_on_ && pace_tokens_<need){break;}
+    TCPSenderMessage msg;
+    msg.SYN=(next_abs_==0);
+    msg.seqno=Wrap32::wrap(next_abs_,isn_);  // 绝对序号+ISN -> seqno
+    msg.RST=reader().has_error();
+    msg.FIN=want_fin;
+    if(not ext_src_.empty()){
+      msg.ext_payload=std::string_view(ext_src_.data()+ext_taken_,len);
+      ext_taken_+=len;
+    } else {
+      read(reader(),len,msg.payload);
+    }
+    quota-=need;
+    if(pace_on_){pace_tokens_-=need;}
+    transmit(msg);
+    stall_us_=0;
+    if(msg.FIN){fin_sent_=true;}
+    next_abs_=next_abs_+need;
+    SegEntry entry;
+    entry.end=next_abs_;
+    entry.msg=std::move(msg);
+    entry.sent_us=timestamp_us();
+    entry.deliv=delivered_abs_;
+    segs_.push_back(std::move(entry));
+    if(!rto_running_){rto_running_=true;rto_elapsed_us_=0;}
+  }
+}
+
+//测量bw（记录，时间）
+void TCPSender::record_rate_sample(const SegEntry& seg, uint64_t now_us)
+{
+  const uint64_t sent_us=seg.sent_us;
+  const uint64_t min_dt_us=max<uint64_t>(1000,(rtt_min_us_!=~0ull && rtt_min_us_>0)? rtt_min_us_/2 : 0);
+  const uint64_t dt_us=(now_us>sent_us)?(now_us-sent_us):0;
+  if(seg.retx_cnt==0 && sent_us>0 && dt_us>=min_dt_us && delivered_abs_>seg.deliv){
+    const uint64_t inst=max<uint64_t>((delivered_abs_-seg.deliv)*1000000/dt_us,1);
+    while(!bw_samples_.empty() && bw_samples_.back().second<=inst){bw_samples_.pop_back();}
+    bw_samples_.emplace_back(now_us,inst);
+    const uint64_t win_us=10*((rtt_min_us_!=~0ull && rtt_min_us_>0)? rtt_min_us_ : (uint64_t)100000);
+    while(!bw_samples_.empty() && now_us>bw_samples_.front().first+win_us){bw_samples_.pop_front();}
+    bw_max_bps_=bw_samples_.empty()? inst : bw_samples_.front().second;
+  }
+}
+
+// 生成空报文
+TCPSenderMessage TCPSender::make_empty_message() const
+{
+  TCPSenderMessage msg;
+  msg.seqno=Wrap32::wrap(next_abs_, isn_);  // 绝对序号+ISN -> seqno
+  msg.RST=writer().has_error();  // 流出错 -> RST
+  return msg;
+}
+
+// 接收判定
+void TCPSender::receive(const TCPReceiverMessage& msg, const TransmitFunction& transmit)
+{
+  window_size_=(uint64_t)msg.window_size << window_shift;
+  const uint64_t rate_now_us=timestamp_us();
+  if(msg.RST){writer().set_error();}  // 对端报RST -> 本端流置错
+  if(!msg.ackno.has_value()){return;}
+  const uint64_t new_acked=msg.ackno.value().unwrap(isn_,next_abs_);
+  if(new_acked>next_abs_){return;}  // 超前确认,整张回执丢弃
+  handle_ack(new_acked,msg,rate_now_us,transmit);
+}
+
+// 处理累计 ACK
+void TCPSender::handle_ack(uint64_t new_acked, const TCPReceiverMessage& msg, uint64_t rate_now_us, const TransmitFunction& transmit)
+{
+  uint64_t ack_delta=0;
+  if(new_acked>acked_abs_){
+    const uint64_t old_acked=acked_abs_;
+    uint64_t covered=0;
+    for(auto it=deliv_sacked_.begin();it!=deliv_sacked_.end()&&it->first<new_acked;){
+      const uint64_t a=it->first>old_acked?it->first:old_acked;
+      const uint64_t b=it->second<new_acked?it->second:new_acked;
+      if(b>a){covered+=b-a;}
+      if(it->second<=new_acked){it=deliv_sacked_.erase(it);}
+      else{const uint64_t right=it->second;deliv_sacked_.erase(it);deliv_sacked_[new_acked]=right;break;}
+    }
+    ack_delta=(new_acked-old_acked)-covered;
+  }
+  handle_sack(msg,new_acked,ack_delta,rate_now_us,transmit);
+  if(new_acked<=acked_abs_){
+    if(new_acked==acked_abs_ and not segs_.empty() and transmit and not in_fast_recovery_ and msg.sack_.empty()){
+      if(++dup_acks_>=3){
+        if(std_mode_){cc_loss_punish_();}
+        if(pace_on_){pace_tokens_=min<uint64_t>(pace_tokens_, cwnd_);}
+        dup_acks_=0;
+        in_fast_recovery_=true;
+      }
+    }
+    return;
+  }
+
+  if(cwnd_init_){
+    const uint64_t delivered=new_acked-acked_abs_;
+    if(bw_max_bps_>0){
+      const uint64_t cap=2*bw_max_bps_*(rtt_min_us_!=~0ull&&rtt_min_us_>0?rtt_min_us_:100000)/1000000
+                         +4*max_payload_;
+      if(cwnd_>cap){cwnd_=cap;}
+    }
+    if(!pace_on_ || bw_max_bps_==0){cwnd_+=delivered;}
+  }
+  dup_acks_=0;
+  tlp_probes_=0;
+  in_fast_recovery_=false;
+  acked_abs_=new_acked;
+  last_probe_us_=0;
+  stall_us_=0;
+  if(rack_high_&&rack_high_<=acked_abs_){rack_high_=0;rack_xmit_us_=0;}
+
+  int hi=(int)(partition_point(segs_.begin(),segs_.end(),[&](const SegEntry& e){return e.end<=acked_abs_;})-segs_.begin());
+  {
+    const uint64_t now=timestamp_us();
+    for(int k=0; k<hi; ++k){
+      const uint64_t rtt=now-segs_[k].sent_us;
+      rtt_sum_us_+=rtt; ++rtt_samples_;
+      if(!segs_[k].retx_cnt && rtt<rtt_min_us_){rtt_min_us_=rtt;}
+      if((ewma_on_||std_mode_)&&!segs_[k].retx_cnt){
+        if(ewma_srtt_==0){ewma_srtt_=rtt;ewma_var_=rtt/2;}
+        else {
+          const uint64_t dev=ewma_srtt_>rtt ? ewma_srtt_-rtt : rtt-ewma_srtt_;
+          ewma_var_=(ewma_var_*3+dev)/4;
+          ewma_srtt_=(ewma_srtt_*7+rtt)/8;
+        }
+      }
+    }
+    if(cwnd_init_ && hi>0){
+      for(int k=0; k<hi; ++k){record_rate_sample(segs_[k],rate_now_us);}
+    }
+  }
+  segs_.erase(segs_.begin(), segs_.begin()+hi);
+  if(segs_.empty()){rto_running_=false;}
+  {
+    if(std_mode_){
+
+      const uint64_t srtt=srtt_def_(1000000);
+      const uint64_t floor_us=sender_config().rto_floor_us;
+      const uint64_t cap_us=std::min<uint64_t>(rto_max_us_, 120000000);
+      rto_us_=std::max<uint64_t>(floor_us, std::min<uint64_t>(cap_us, srtt+4*ewma_var_));
+    } else if(rto_adaptive_ and (ewma_on_ ? (ewma_srtt_ or rtt_samples_) : (bool)rtt_samples_)){
+      const uint64_t srtt=srtt_def_(30000);
+      if(ewma_on_){rto_us_=std::max<uint64_t>(10000, std::min<uint64_t>(rto_max_us_, srtt+4*ewma_var_));}
+      else {rto_us_=std::max<uint64_t>(5000, std::min<uint64_t>(rto_max_us_, 2*srtt));}
+    } else {
+      rto_us_=initial_rto_us_;
+    }
+    rto_elapsed_us_=0;
+    consec_retx_=0;
+  }
+}
+
+// 处理 SACK
+void TCPSender::handle_sack(const TCPReceiverMessage& msg, uint64_t new_acked, uint64_t ack_delta, uint64_t rate_now_us, const TransmitFunction& transmit)
+{
+  uint64_t sack_delta=0, sack_high=0;
+  pipe_sacked_=0;
+  uint64_t cursor=new_acked;
+  for(const auto& [k, v] : msg.sack_){
+    if(v>sack_high){sack_high=v;}
+    const uint64_t pipe_lo=max(k,cursor), pipe_hi=min(v,next_abs_);
+    if(pipe_lo<pipe_hi){pipe_sacked_+=pipe_hi-pipe_lo;cursor=pipe_hi;}
+    const uint64_t lo=k>new_acked?k:new_acked, hi=v<next_abs_?v:next_abs_;
+    if(lo<hi){
+      auto it=deliv_sacked_.lower_bound(lo);
+      if(it!=deliv_sacked_.begin()){auto p=std::prev(it);if(p->second>=lo){it=p;}}
+      uint64_t covered=0, nlo=lo, nhi=hi;
+      while(it!=deliv_sacked_.end()&&it->first<=nhi){
+        const uint64_t a=it->first>lo?it->first:lo, b=it->second<hi?it->second:hi;
+        if(b>a){covered+=b-a;}
+        if(it->first<nlo){nlo=it->first;}
+        if(it->second>nhi){nhi=it->second;}
+        it=deliv_sacked_.erase(it);
+      }
+      deliv_sacked_[nlo]=nhi;
+      sack_delta+=(hi-lo)-covered;
+    }
+  }
+  const uint64_t deliv_new=ack_delta+sack_delta;
+  delivered_abs_+=deliv_new;
+  if(send_quota_ready_ && deliv_new>0){send_quota_+=deliv_new;}
+  if(!msg.sack_.empty()){
+    bool any_dead=false;
+    for(auto& [k, v] : msg.sack_){
+      for(size_t i=0; i<segs_.size(); ++i){
+        if(segs_[i].dead){continue;}
+        uint64_t seg_end=segs_[i].end;
+        TCPSenderMessage& seg=segs_[i].msg;
+        uint64_t seg_begin=seg_end-seg.sequence_length();
+        if(seg_end<=k||seg_begin>=v){continue;}
+        if(seg_begin>=k&&seg_end<=v){
+          if(cwnd_init_){record_rate_sample(segs_[i],rate_now_us);}
+          segs_[i].dead=true;
+          any_dead=true;
+          continue;
+        }
+        if(seg.SYN||seg.FIN){continue;}
+        const uint64_t min_cut=max_payload_/2;
+        if(seg_begin<k&&seg_end<=v){
+          if(k-seg_begin>=min_cut){
+            if(not seg.ext_payload.empty()){seg.ext_payload=std::string_view(seg.ext_payload.data(), k-seg_begin);}
+            else {seg.payload.resize(k-seg_begin);}
+            seg.seqno=Wrap32::wrap(seg_begin, isn_);
+            segs_[i].end=k;
+          }
+          continue;
+        }
+        if(k<=seg_begin&&v<seg_end&&seg_end-v>=min_cut){
+          const uint64_t cut_len=v-seg_begin;
+          if(not seg.ext_payload.empty()){seg.ext_payload.remove_prefix(cut_len);}
+          else {seg.payload.erase(0, cut_len);}
+          seg.seqno=Wrap32::wrap(v, isn_);
+          retx_q_rename(seg_begin, v);
+        }
+      }
+    }
+    if(any_dead){
+      segs_.erase(remove_if(segs_.begin(),segs_.end(),[](const SegEntry& e){return e.dead;}),segs_.end());
+    }
+
+    if(new_acked>acked_abs_){hole_retx_edge_=0;}
+    const uint64_t hole_start=msg.sack_.begin()->first;
+
+    const bool batch_holes=std_mode_;
+    const uint64_t hole_limit=batch_holes ? max(hole_start, sack_high) : hole_start;
+    if(hole_start>new_acked&&hole_start!=hole_retx_edge_&&!segs_.empty()&&transmit){
+      const uint64_t supp=max<uint64_t>(srtt_def_(100000),10000);
+      for(size_t q=0; q<segs_.size(); ++q){
+        const uint64_t seg_begin=segs_[q].end-segs_[q].msg.sequence_length();
+        if(seg_begin>=hole_limit){break;}
+        if(segs_[q].end<=new_acked){continue;}
+        if(std_mode_){
+          if(retx_q_has(seg_begin) || (retx_cap_ && segs_[q].retx_cnt>=retx_cap_)){continue;}
+          if(segs_[q].sent_us && timestamp_us()-segs_[q].sent_us<supp){continue;}
+          retx_q_push(seg_begin);
+        } else {
+          transmit(segs_[q].msg);
+          segs_[q].sent_us=timestamp_us();
+          ++segs_[q].retx_cnt;
+          ++total_retx_;
+        }
+        if(not batch_holes){break;}
+      }
+
+      hole_retx_edge_=hole_limit;
+
+      if(std_mode_){
+        cc_loss_punish_(new_acked);
+        if(pace_on_){pace_tokens_=min<uint64_t>(pace_tokens_, cwnd_);}
+      }
+      if(sack_high>rack_high_){
+        rack_high_=sack_high;
+        size_t lo=partition_point(segs_.begin(),segs_.end(),[&](const SegEntry& e){return e.end<sack_high;})-segs_.begin();
+        if(lo<segs_.size()&&segs_[lo].end==sack_high){rack_xmit_us_=segs_[lo].sent_us;}
+      }
+    }
+  }
+}
+// 判断丢包原因
+bool TCPSender::cc_loss_is_congestion_(uint64_t ack_edge)
+  {
+    static const uint64_t loss_gate=[] {
+      const char* e=getenv("TCPSTACK_LOSS_GATE");
+      return e? (uint64_t)strtoull(e,nullptr,10)*1000 : (uint64_t)2000000;
+    }();
+    if(bw_max_bps_<=loss_gate){return true;}
+    const uint64_t acked=ack_edge>acked_abs_?ack_edge:acked_abs_;
+    const uint64_t raw=next_abs_>acked?next_abs_-acked:0;
+    uint64_t sacked=0;
+    for(const auto& [lo, hi] : deliv_sacked_){
+      const uint64_t a=lo>acked?lo:acked, b=hi<next_abs_?hi:next_abs_;
+      if(b>a){sacked+=b-a;}
+    }
+    const uint64_t infl=raw>sacked?raw-sacked:0;
+    return cwnd_>0 && infl>=cwnd_;
+  }
+
+// 首次丢包若发生在 Startup 且排队膨胀，临时按 1× 排水两个 RTprop
+void TCPSender::cc_loss_punish_(uint64_t ack_edge)
+{
+  const bool first_loss=first_loss_;
+  first_loss_=false;
+  if(!cc_loss_is_congestion_(ack_edge)){return;}
+  const uint64_t now=timestamp_us();
+  if(first_loss && startup_ && rtt_min_us_!=~0ull && rtt_min_us_>0
+     && srtt_def_(0) > rtt_min_us_+max<uint64_t>(10000, rtt_min_us_/10)){
+    gain_cc_=1000;
+    startup_drain_until_us_=now+2*max<uint64_t>(rtt_min_us_,20000);
+  }
+}
+
+// 推进 pacing、Startup/Drain/ProbeBW 状态机和 TLP/RACK/RTO 计时（入参 us）
+void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
+{
+  if(pace_on_){
+
+    const uint64_t rtt_prop=(rtt_min_us_!=~0ull && rtt_min_us_>0)? rtt_min_us_ : max<uint64_t>(srtt_def_(30000),1);
+
+    {
+      const uint64_t now=timestamp_us();
+      const uint64_t round=max<uint64_t>(srtt_def_(100000),50000);
+      if(bw_epoch_us_==0){bw_epoch_us_=now;bw_prev_=bw_max_bps_;}
+      else if(now>=bw_epoch_us_+round){
+
+        if(bw_max_bps_>0 && bw_max_bps_*100>bw_prev_*125){bw_flat_rounds_=0;}
+        else if(bw_max_bps_>0){++bw_flat_rounds_;}
+
+        if(bw_flat_rounds_>=2){if(startup_){startup_=false;drain_=true;}}
+
+        bw_prev_=std::max(bw_prev_,bw_max_bps_);
+        bw_epoch_us_=now;
+      }
+    }
+
+    uint64_t rate=1;
+
+    if(bw_max_bps_>0){
+
+      {
+      const uint64_t gnow=timestamp_us();
+      if(gain_cc_us_==0){gain_cc_us_=gnow;}
+
+      const uint64_t gref=max<uint64_t>(rtt_prop,20000);
+      if(gnow-gain_cc_us_>=gref){
+        gain_cc_us_=gnow;
+        if(startup_){
+
+          if(gnow>=startup_drain_until_us_){gain_cc_=2885;}
+        } else if(drain_){
+
+          const uint64_t bdp=bw_max_bps_*rtt_prop/1000000;
+          uint64_t qbytes=0;
+          for(const auto& e : retx_q_){
+            if(e.seg_start<acked_abs_){continue;}
+            const size_t q=find_seg_by_start(e.seg_start);
+            if(q<segs_.size()){qbytes+=segs_[q].end-segs_[q].msg.sequence_length();}
+          }
+          const uint64_t raw=next_abs_-acked_abs_;
+          const uint64_t infl=(raw>pipe_sacked_+qbytes)?(raw-pipe_sacked_-qbytes):0;
+          if(infl<=bdp){drain_=false;gain_cc_=1000;probe_wait_=0;probe_round_=0;}
+          else {gain_cc_=750;}
+        } else {
+
+          if(probe_round_==1){probe_round_=2;gain_cc_=750;}
+          else if(probe_round_==2){probe_round_=0;gain_cc_=1000;probe_wait_=0;}
+          else if(probe_wait_<6){++probe_wait_;gain_cc_=1000;}
+          else {probe_round_=1;gain_cc_=1250;}
+        }
+      }
+      rate=max<uint64_t>(bw_max_bps_*gain_cc_/1000,1);
+
+      static const uint64_t cwnd_gain=[] {
+        const char* e=getenv("TCPSTACK_CWND_GAIN");
+        return e? (uint64_t)strtoull(e,nullptr,10) : (uint64_t)130;
+      }();
+
+      const uint64_t eff_gain=(startup_||drain_) ? 100 : cwnd_gain;
+
+      const uint64_t cwnd_base=(startup_||drain_) ? rate : bw_max_bps_;
+      cwnd_=max<uint64_t>(cwnd_base*rtt_prop/1000000*eff_gain/100,4*max_payload_);
+      }
+    } else {
+      rate=max<uint64_t>(cwnd_*1000000/rtt_prop,1);
+    }
+
+    static const uint64_t cap_mss=[] {
+      const char* e=getenv("TCPSTACK_PACE_CAP");
+      return e? (uint64_t)strtoull(e,nullptr,10) : (uint64_t)3;
+    }();
+
+    uint64_t cap_bytes=max<uint64_t>(cap_mss*max_payload_, rate/1000);
+    const uint64_t cap=min<uint64_t>(cap_bytes, cwnd_);
+    pace_tokens_=min<uint64_t>(pace_tokens_+dt_us*rate/1000000, cap);
+  }
+  // TLP/RACK/RTO 计时与探针
+  if(!rto_running_||segs_.empty()){return;}
+  rto_elapsed_us_+=dt_us;
+  stall_us_+=dt_us;
+  last_probe_us_=min<uint64_t>(last_probe_us_+dt_us, 1ULL<<40);
+
+  const uint64_t srtt=srtt_def_(50000);
+
+  {
+
+    const uint64_t thr=std_mode_ ? std::max<uint64_t>(20000, std::min<uint64_t>(srtt+srtt/2, rto_us_*2/5))
+                                 : std::max<uint64_t>(20000, srtt+srtt/2);
+    const uint64_t now=timestamp_us();
+    if(cwnd_init_ && rto_elapsed_us_<rto_us_&&stall_us_>=thr&&last_probe_us_>=thr){
+      transmit(segs_[0].msg);
+      segs_[0].sent_us=now;
+      ++segs_[0].retx_cnt;
+      last_probe_us_=0;
+
+      if(++tlp_probes_<=2){rto_elapsed_us_=0;}
+    }
+  }
+
+  // RACK-lite：按发送时间判丢，每个 tick 最多补发 3 段
+  if(rto_elapsed_us_<rto_us_&&rack_high_>acked_abs_){
+    const uint64_t now=timestamp_us();
+    const uint64_t grace=std::max<uint64_t>(10000, srtt_def_(50000)/4);
+    size_t rack_fixed=0;
+
+    const size_t rack_cap=3;
+    for(size_t q=0; q<segs_.size() and rack_fixed<rack_cap; ++q){
+      if(segs_[q].end>rack_high_){break;}
+
+      if(rack_xmit_us_==0||segs_[q].sent_us+grace>=rack_xmit_us_){continue;}
+      ++rack_fixed;
+      transmit(segs_[q].msg);
+      segs_[q].sent_us=now;
+      ++segs_[q].retx_cnt;
+      ++total_retx_;
+    }
+  }
+
+  if(not std_mode_&&rto_elapsed_us_<rto_us_){
+    const uint64_t now=timestamp_us();
+    const uint64_t late=max<uint64_t>(srtt+srtt/2, 10000);
+    size_t rescued=0;
+    for(size_t q=0;q<segs_.size() and rescued<2;++q){
+      if(segs_[q].retx_cnt==0 or segs_[q].retx_cnt>7){continue;}
+      if(segs_[q].sent_us+late>now){continue;}
+      transmit(segs_[q].msg);
+      segs_[q].sent_us=now;
+      ++segs_[q].retx_cnt;
+      ++total_retx_;
+      ++rescued;
+    }
+  }
+  // RTO：重传最老未确认段，退避并累计连续超时次数
+  if(rto_elapsed_us_>=rto_us_){
+    if(cwnd_init_ and next_abs_-acked_abs_>1){
+
+      const bool fresh_rto=(acked_abs_!=last_rto_acked_);
+      if(std_mode_){
+        cwnd_=max<uint64_t>(cwnd_floor(), cwnd_/2);
+        cc_loss_punish_();
+      } else {
+        cwnd_=max(max_payload_, fresh_rto ? cwnd_*3/4 : cwnd_/2);
+      }
+      last_rto_acked_=acked_abs_;
+      if(pace_on_){pace_tokens_=min<uint64_t>(pace_tokens_, cwnd_);}
+    }
+    const uint64_t now=timestamp_us();
+    if(window_size_==0){
+
+      TCPSenderMessage probe=segs_[0].msg;
+      if(probe.ext_payload.size()>1){probe.ext_payload=probe.ext_payload.substr(0,1);}
+      if(probe.payload.size()>1){probe.payload.resize(1);}
+      transmit(probe);
+    } else {
+      transmit(segs_[0].msg);
+    }
+    segs_[0].sent_us=now;
+    ++segs_[0].retx_cnt;
+
+    rto_elapsed_us_=0;
+    stall_us_=0;
+    last_probe_us_=0;
+    if(window_size_==0 && !cwnd_init_){
+
+      return;
+    }
+    ++consec_retx_;
+    ++total_retx_;
+    rto_fired_=true;
+
+    rto_us_=std::min<uint64_t>(rto_max_us_, rto_us_*2);
+    if(cwnd_init_ && consec_retx_>TCPConfig::MAX_RETX_ATTEMPTS){
+
+      reader().set_error();
+      writer().set_error();
+      transmit(make_empty_message());
+      return;
+    }
+  }
+}

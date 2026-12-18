@@ -1,0 +1,14 @@
+/build
+/.ccls-cache
+/.vscode
+*.swp
+/.cache
+/build-static/
+
+# 固定种子测试文件（由 bench/gen_seeds.sh 生成）
+/bench/seeds/
+
+# 构建目录与生成文件
+/build-asan/
+/build-release/
+/compile_commands.json

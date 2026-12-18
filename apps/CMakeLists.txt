@@ -1,0 +1,43 @@
+option(SANITIZED_APPS "build bug-checking versions of apps")
+
+add_library (stream_copy STATIC bidirectional_stream_copy.cc)
+add_library(stream_sanitized EXCLUDE_FROM_ALL STATIC bidirectional_stream_copy.cc)
+target_compile_options(stream_sanitized PUBLIC ${SANITIZING_FLAGS})
+
+macro(add_app exec_name)
+  add_executable("${exec_name}" "${exec_name}.cc")
+  target_link_libraries("${exec_name}" stream_copy)
+  target_link_libraries("${exec_name}" usertcp_debug)
+  target_link_libraries("${exec_name}" util_debug)
+
+  if(SANITIZED_APPS)
+    add_executable("${exec_name}_sanitized" "${exec_name}.cc")
+    target_compile_options("${exec_name}_sanitized" PUBLIC ${SANITIZING_FLAGS})
+    target_link_options("${exec_name}_sanitized" PUBLIC ${SANITIZING_FLAGS})
+    target_link_libraries("${exec_name}_sanitized" stream_sanitized)
+    target_link_libraries("${exec_name}_sanitized" usertcp_sanitized)
+    target_link_libraries("${exec_name}_sanitized" util_sanitized)
+  endif()
+endmacro(add_app)
+
+add_library(stream_copy_optimized EXCLUDE_FROM_ALL STATIC bidirectional_stream_copy.cc)
+target_compile_options(stream_copy_optimized PUBLIC -O2 -DNDEBUG)
+
+add_executable(endtoend_optimized endtoend.cc)
+  target_compile_options(endtoend_optimized PUBLIC -O2 -DNDEBUG)
+  target_link_libraries(endtoend_optimized stream_copy_optimized)
+  target_link_libraries(endtoend_optimized usertcp_optimized)
+  target_link_libraries(endtoend_optimized util_optimized)
+
+add_executable(tcp_native_optimized tcp_native.cc)
+  target_compile_options(tcp_native_optimized PUBLIC -O2 -DNDEBUG)
+  target_link_libraries(tcp_native_optimized stream_copy_optimized)
+  target_link_libraries(tcp_native_optimized usertcp_optimized)
+  target_link_libraries(tcp_native_optimized util_optimized)
+
+add_app(webget)
+add_app(iptest)
+add_app(tcp_native)
+add_app(tcp_ipv4)
+add_app(endtoend)
+add_app(ip_raw)

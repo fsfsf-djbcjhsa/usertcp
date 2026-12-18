@@ -1,0 +1,60 @@
+=== cubic_bbr run1 ===
+FAIR_KERNEL mode=cubic_bbr rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.899
+FLOW port=4384 cc=cubic rc=0 time=5.896 size=1048576 match=YES
+FLOW port=4385 cc=bbr rc=0 time=3.291 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2190276 bytes 1410 pkt (dropped 178, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 45260 bytes 684 pkt (dropped 0, overlimits 0 requeues 0) 
+=== cubic_bbr run2 ===
+FAIR_KERNEL mode=cubic_bbr rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=6.435
+FLOW port=4384 cc=cubic rc=0 time=6.432 size=1048576 match=YES
+FLOW port=4385 cc=bbr rc=0 time=3.379 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2190366 bytes 1411 pkt (dropped 175, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 46250 bytes 699 pkt (dropped 0, overlimits 0 requeues 0) 
+=== cubic_bbr run3 ===
+FAIR_KERNEL mode=cubic_bbr rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.924
+FLOW port=4384 cc=cubic rc=0 time=5.917 size=1048576 match=YES
+FLOW port=4385 cc=bbr rc=0 time=3.307 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2190276 bytes 1410 pkt (dropped 180, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 44534 bytes 673 pkt (dropped 0, overlimits 0 requeues 0) 
+=== bbr_cubic run1 ===
+FAIR_KERNEL mode=bbr_cubic rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.893
+FLOW port=4384 cc=bbr rc=0 time=3.287 size=1048576 match=YES
+FLOW port=4385 cc=cubic rc=0 time=5.890 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2190366 bytes 1411 pkt (dropped 174, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 45062 bytes 681 pkt (dropped 0, overlimits 0 requeues 0) 
+=== bbr_cubic run2 ===
+FAIR_KERNEL mode=bbr_cubic rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=6.434
+FLOW port=4384 cc=bbr rc=0 time=3.191 size=1048576 match=YES
+FLOW port=4385 cc=cubic rc=0 time=6.431 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2190436 bytes 1412 pkt (dropped 221, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 44600 bytes 674 pkt (dropped 0, overlimits 0 requeues 0) 
+=== bbr_cubic run3 ===
+FAIR_KERNEL mode=bbr_cubic rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=6.360
+FLOW port=4384 cc=bbr rc=0 time=3.255 size=1048576 match=YES
+FLOW port=4385 cc=cubic rc=0 time=6.356 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2190366 bytes 1411 pkt (dropped 169, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 44138 bytes 667 pkt (dropped 0, overlimits 0 requeues 0) 
+=== bbr_bbr run1 ===
+FAIR_KERNEL mode=bbr_bbr rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=4.748
+FLOW port=4384 cc=bbr rc=0 time=4.745 size=1048576 match=YES
+FLOW port=4385 cc=bbr rc=0 time=4.717 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2190230 bytes 1409 pkt (dropped 226, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 47038 bytes 711 pkt (dropped 0, overlimits 0 requeues 0) 
+=== bbr_bbr run2 ===
+FAIR_KERNEL mode=bbr_bbr rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=4.748
+FLOW port=4384 cc=bbr rc=0 time=4.599 size=1048576 match=YES
+FLOW port=4385 cc=bbr rc=0 time=4.745 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2190456 bytes 1412 pkt (dropped 230, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 47108 bytes 712 pkt (dropped 0, overlimits 0 requeues 0) 
+=== cubic_cubic run1 ===
+FAIR_KERNEL mode=cubic_cubic rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=4.806
+FLOW port=4384 cc=cubic rc=0 time=4.195 size=1048576 match=YES
+FLOW port=4385 cc=cubic rc=0 time=4.803 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2190296 bytes 1410 pkt (dropped 5, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 45128 bytes 682 pkt (dropped 0, overlimits 0 requeues 0) 
+=== cubic_cubic run2 ===
+FAIR_KERNEL mode=cubic_cubic rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=4.879
+FLOW port=4384 cc=cubic rc=0 time=4.876 size=1048576 match=YES
+FLOW port=4385 cc=cubic rc=0 time=4.076 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2190456 bytes 1412 pkt (dropped 4, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 43078 bytes 651 pkt (dropped 0, overlimits 0 requeues 0) 
