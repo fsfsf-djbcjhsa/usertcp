@@ -70,3 +70,7 @@ ctest --test-dir build --output-on-failure
 - IPv4 不包含分片与重组，路由只支持静态转发表
 - 抖动和突发丢包场景与内核 BBR 仍有差距
 - benchmark 与 TUN 测试需要 root 或相应网络权限，不能在普通无特权 CI 中直接运行
+
+## 许可
+
+本项目采用 [MIT License](LICENSE)。
