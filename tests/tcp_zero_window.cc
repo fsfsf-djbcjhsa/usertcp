@@ -22,13 +22,20 @@ int main()
   peer.set_std_mode(true);
   peer.set_rto_max(20000);  // 把 RTO 上限压到 20ms，让退避在毫秒级跑满 9 次
 
-  std::vector<TCPMessage> sent;
-  auto tx=[&](TCPMessage msg) {sent.push_back(std::move(msg));};
+  // TCPMessage 里的 sender 常是对调用方局部变量的借用，回调返回就悬空；
+  // 这里要留档后读，必须先拷成自有副本
+  struct Sent
+  {
+    TCPSenderMessage sender;
+    TCPReceiverMessage receiver;
+  };
+  std::vector<Sent> sent;
+  auto tx=[&](TCPMessage msg) {sent.push_back({msg.sender.get(), msg.receiver.get()});};
 
   peer.push(tx);
   REQUIRE(!sent.empty());
-  const Wrap32 syn_seq=sent.back().sender.get().seqno;
-  REQUIRE(sent.back().sender.get().SYN);
+  const Wrap32 syn_seq=sent.back().sender.seqno;
+  REQUIRE(sent.back().sender.SYN);
   sent.clear();
 
   // SYN-ACK，初始窗口正常
