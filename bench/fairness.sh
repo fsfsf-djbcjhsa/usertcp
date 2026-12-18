@@ -46,7 +46,7 @@ for p in 4384 4385; do
   (
     k=$(kind "$p")
     if [[ "$k" == "usertcp" ]]; then
-      timeout "$TO" ip netns exec ns2 env TCPSTACK_NET=1 TCPSTACK_NET_STATS=1 TCPSTACK_HOLESTATS=1 TCPSTACK_ZEROPKT=1 ${EXTRA:-} \
+      timeout "$TO" ip netns exec ns2 env TCPSTACK_NET=1 TCPSTACK_NET_STATS=1 ${EXTRA:-} \
         "$BIN_OPT" client 10.9.0.1 $p < /dev/null > "$OUTD/usertcp_recv_${p}.bin" 2>"$OUTD/usertcp_cli_${p}.err"
     else
       timeout "$TO" ip netns exec ns2 "$BIN_TCP_NATIVE" 10.9.0.1 $p < /dev/null > "$OUTD/${k}_recv_${p}.bin" 2>"$OUTD/${k}_cli_${p}.err"

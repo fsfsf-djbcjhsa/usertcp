@@ -22,3 +22,28 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Build optimized benchmark binary
         run: cmake --build build --target endtoend_optimized -j
+
+  sanitizer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++
+      - name: Configure with ASan/UBSan
+        run: >
+          cmake -S . -B build-san -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+      - name: Build
+        run: cmake --build build-san -j
+      - name: Run tests
+        run: ctest --test-dir build-san --output-on-failure
+      - name: End-to-end smoke (shared memory, 256KB)
+        run: |
+          head -c 262144 /dev/urandom > /tmp/in.bin
+          ./build-san/apps/endtoend server 127.0.0.1 4384 < /tmp/in.bin > /dev/null &
+          sleep 1
+          timeout 60 ./build-san/apps/endtoend client 127.0.0.2 4384 < /dev/null > /tmp/got.bin
+          cmp /tmp/in.bin /tmp/got.bin

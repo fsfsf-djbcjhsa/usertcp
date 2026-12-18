@@ -139,6 +139,8 @@ void TCPUserSocket<AdaptT>::_initialize_TCP(const TCPConfig& config)
     [&] {
       _tcp->outbound_writer().close();
       _outbound_shutdown=true;
+      // 立即推一次，让 FIN 不必等到下一次 receive/ACK 事件才发出
+      _tcp->push([&](auto x) {_datagram_adapter.write(x);});
     },
     [&] {
       std::cerr<<"DEBUG: usertcp outbound stream had error.\n";

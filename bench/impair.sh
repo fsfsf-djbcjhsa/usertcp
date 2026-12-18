@@ -41,12 +41,12 @@ setup_impair || { echo "TC_FAIL $NE"; exit 1; }
 echo "CASE stack=$STACK impair=$IMPAIR netem=$NE"
 
 if [[ "$STACK" == "usertcp" ]]; then
-  ip netns exec ns1 env TCPSTACK_NET=1 TCPSTACK_NET_STATS=1 TCPSTACK_ZEROPKT=1 ${EXTRA:-} \
+  ip netns exec ns1 env TCPSTACK_NET=1 TCPSTACK_NET_STATS=1 ${EXTRA:-} \
     "$BIN_OPT" server 10.9.0.1 4384 < "$SEED" > /dev/null 2>"$OUT_DIR/usertcp_server.err" &
   sp=$!
   sleep 0.5
   t0=$(date +%s.%N)
-  timeout "$TO" ip netns exec ns2 env TCPSTACK_NET=1 TCPSTACK_NET_STATS=1 TCPSTACK_HOLESTATS=1 TCPSTACK_ZEROPKT=1 ${EXTRA:-} \
+  timeout "$TO" ip netns exec ns2 env TCPSTACK_NET=1 TCPSTACK_NET_STATS=1 ${EXTRA:-} \
     "$BIN_OPT" client 10.9.0.1 4384 < /dev/null > "$OUT_DIR/usertcp_recv.bin" 2>"$OUT_DIR/usertcp_client.err"
   rc=$?
   t1=$(date +%s.%N)

@@ -297,6 +297,7 @@ void TCPSender::handle_sack(const TCPReceiverMessage& msg, uint64_t new_acked, u
         if(seg_end<=k||seg_begin>=v){continue;}
         if(seg_begin>=k&&seg_end<=v){
           if(cwnd_init_){record_rate_sample(segs_[i],rate_now_us);}
+          if(retx_q_has(seg_begin)){retx_q_erase(seg_begin);}  // 段被 SACK 整段覆盖，同步清理待重传项
           segs_[i].dead=true;
           any_dead=true;
           continue;
@@ -551,24 +552,28 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
     }
     const uint64_t now=timestamp_us();
     if(window_size_==0){
-
+      // 零窗口 persist：只发 1 字节探测，不计入连续重传上限（也不触发
+      // rto_fired_ 的整窗重传），避免对端长时间不开窗时把正常连接判死
       TCPSenderMessage probe=segs_[0].msg;
       if(probe.ext_payload.size()>1){probe.ext_payload=probe.ext_payload.substr(0,1);}
       if(probe.payload.size()>1){probe.payload.resize(1);}
       transmit(probe);
-    } else {
-      transmit(segs_[0].msg);
+      segs_[0].sent_us=now;
+      ++segs_[0].retx_cnt;
+      ++total_retx_;
+      rto_elapsed_us_=0;
+      stall_us_=0;
+      last_probe_us_=0;
+      rto_us_=std::min<uint64_t>(rto_max_us_, rto_us_*2);
+      return;
     }
+    transmit(segs_[0].msg);
     segs_[0].sent_us=now;
     ++segs_[0].retx_cnt;
 
     rto_elapsed_us_=0;
     stall_us_=0;
     last_probe_us_=0;
-    if(window_size_==0 && !cwnd_init_){
-
-      return;
-    }
     ++consec_retx_;
     ++total_retx_;
     rto_fired_=true;

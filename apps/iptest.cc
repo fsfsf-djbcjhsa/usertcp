@@ -19,13 +19,18 @@ void program_body(const string& dev)
   InternetDatagram dgram;
   dgram.header.src=(127U<<24)|1U;
   dgram.header.dst=(198U<<24)|(41U<<16)|4U;
-  dgram.header.len=45;
-  dgram.header.compute_checksum();
 
+  // 先量出长度，再算校验和，最后序列化；否则包里写进去的 checksum 是 0
   Serializer s1;
   seg.serialize(s1);
-  seg.compute_checksum(dgram.header.pseudo_checksum());
   dgram.payload=s1.finish();
+  dgram.header.len=uint16_t(IPv4Header::LENGTH+dgram.payload.size());
+
+  seg.compute_checksum(dgram.header.pseudo_checksum());
+  Serializer s2;
+  seg.serialize(s2);
+  dgram.payload=s2.finish();
+  dgram.header.compute_checksum();
 
   Serializer s;
   dgram.serialize(s);

@@ -226,12 +226,24 @@ void retx_q_pop_front() {
     retx_q_set_.erase(retx_q_.front().seg_start);
     retx_q_.pop_front();
   }
+  // 从待重传队列移除指定起点（段被合并或删除时清理）
+void retx_q_erase(uint64_t st) {
+    retx_q_set_.erase(st);
+    for(auto it=retx_q_.begin(); it!=retx_q_.end();){
+      if(it->seg_start==st){it=retx_q_.erase(it);}else{++it;}
+    }
+  }
   // 裁剪段头后同步更新待重传起点
 void retx_q_rename(uint64_t old_st, uint64_t new_st) {
     if(old_st==new_st){return;}
-    auto it=retx_q_set_.find(old_st);
-    if(it!=retx_q_set_.end()){retx_q_set_.erase(it);retx_q_set_.insert(new_st);}
-    for(auto& e : retx_q_){if(e.seg_start==old_st){e.seg_start=new_st;}}
+    if(retx_q_set_.find(old_st)==retx_q_set_.end()){return;}
+    retx_q_set_.erase(old_st);
+    if(retx_q_set_.count(new_st)){  // 新起点已在队列中：丢弃旧条目，避免同一段排队两次
+      retx_q_erase(old_st);
+      return;
+    }
+    retx_q_set_.insert(new_st);
+    for(auto& e : retx_q_){if(e.seg_start==old_st){e.seg_start=new_st;break;}}
   }
 
   // 按起点二分查找发送段

@@ -87,10 +87,10 @@ void TCPSegment::parse(Parser& parser, uint32_t datagram_layer_pseudo_checksum)
   parser.integer(raw32);
   message.receiver->ackno=Wrap32 {raw32};
 
-  parser.integer(octet);  // 标志位
+  parser.integer(octet);  // 数据偏移（高 4 位）
   const uint8_t data_offset=octet>>4;
 
-  parser.integer(octet);
+  parser.integer(octet);  // 标志位
   if (not(octet&0b0001'0000)) {
     message.receiver->ackno.reset();  // 无 ACK
   }

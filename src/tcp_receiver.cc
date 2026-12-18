@@ -9,12 +9,22 @@ using namespace std;
 void TCPReceiver::receive(TCPSenderMessage message)  //abs
 {
   if(message.RST){reader().set_error();return;}
-  if(message.SYN){isn_=message.seqno;}  // abs
+  if(message.SYN){
+    // 已建立连接后只接受同序号的重复 SYN，不接受新序号重置接收基准
+    if(isn_.has_value() and *isn_!=message.seqno){return;}
+    isn_=message.seqno;
+  }
   if(!isn_.has_value()){return;}
 
+  const uint64_t pushed=reassembler_.writer().bytes_pushed();
+  const uint64_t room=reassembler_.writer().available_capacity();
   const uint64_t abs_index =
-    (message.seqno+(message.SYN ? 1 : 0)).unwrap(*isn_, reassembler_.writer().bytes_pushed()+1)-1;  // abs转换成index，着重排除里边存在开始符号的情况
-  reassembler_.insert(abs_index, message.payload_view(), message.FIN);
+    (message.seqno+(message.SYN ? 1 : 0)).unwrap(*isn_, pushed+1)-1;  // abs转换成index，着重排除里边存在开始符号的情况
+  std::string_view payload=message.payload_view();
+  const uint64_t win_end=pushed+room;
+  const uint64_t avail=win_end>abs_index ? win_end-abs_index : 0;
+  if(payload.size()>avail){payload=payload.substr(0, static_cast<size_t>(avail));}
+  reassembler_.insert(abs_index, payload, message.FIN);
   sack_=reassembler_.sack_;
 }
 
@@ -23,12 +33,21 @@ bool TCPReceiver::receive_raw(Wrap32 seqno, bool SYN, bool FIN, bool RST, std::s
 {
 
   if(RST){reader().set_error();return false;}
-  if(SYN){isn_=seqno;}
+  if(SYN){
+    // 已建立连接后只接受同序号的重复 SYN，不接受新序号重置接收基准
+    if(isn_.has_value() and *isn_!=seqno){return false;}
+    isn_=seqno;
+  }
   if(!isn_.has_value()){return false;}
   const uint64_t pushed=reassembler_.writer().bytes_pushed();
+  const uint64_t room=reassembler_.writer().available_capacity();
   const uint64_t abs_index=(seqno+(SYN ? 1 : 0)).unwrap(*isn_, pushed+1)-1;
 
-  if(abs_index>pushed+reassembler_.writer().available_capacity()){return false;}
+  if(abs_index>pushed+room){return false;}
+  // 段尾超出接收窗口时截断，避免把超出容量的长度交给重组器（skip 分支尤其重要）
+  const uint64_t win_end=pushed+room;
+  const uint64_t avail=win_end>abs_index ? win_end-abs_index : 0;
+  if(payload.size()>avail){payload=payload.substr(0, static_cast<size_t>(avail));}
 
   if(skip_payload_ and abs_index==pushed){
     reassembler_.skip(payload.size(), FIN);

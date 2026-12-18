@@ -36,7 +36,9 @@ void skip(uint64_t len, bool fin)
     {
       const ll cap=(ll)buf_.size();
       if(cap){
-        const ll a=(ll)(scan_%cap), e=a+(ll)len;
+        // 位图只有 cap 个槽：超过一圈的清除量按一圈处理，避免越界写 bits_
+        const ll len_cap=(ll)len>cap ? cap : (ll)len;
+        const ll a=(ll)(scan_%cap), e=a+len_cap;
         auto clr=[&](ll s,ll t){
           for(ll w=s>>6;w<=((t-1)>>6);++w){
             uint64_t mask=~0ULL;

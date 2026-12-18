@@ -30,6 +30,7 @@
 #include <unistd.h>
 #include <linux/futex.h>
 #include <sys/syscall.h>
+#include <cerrno>
 #include <iostream>
 #include <mutex>
 #include <thread>
@@ -84,6 +85,31 @@ optional<EthernetFrame> maybe_receive_frame(FileDescriptor& fd)
 }
 
 static constexpr size_t SLOT_BODY=64;  // 共享内存槽对齐大小
+
+// 写满 stdout：处理短写、EINTR 和 EAGAIN（慢消费者场景）
+static bool write_stdout_all(const char* p, size_t n)
+{
+  size_t done=0;
+  while (done<n) {
+    const ssize_t w=::write(STDOUT_FILENO, p+done, n-done);
+    if (w>0) {
+      done+=static_cast<size_t>(w);
+      continue;
+    }
+    if (w<0 and errno==EINTR) {
+      continue;
+    }
+    if (w<0 and (errno==EAGAIN or errno==EWOULDBLOCK)) {
+      pollfd pfd {STDOUT_FILENO, POLLOUT, 0};
+      if (::poll(&pfd, 1, 1000)<0 and errno!=EINTR) {
+        return false;
+      }
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
 
 struct alignas(64) ShmSlot
 {
@@ -189,6 +215,7 @@ struct ShmLink
       abort();  // argc <= 0 时不访问 argv[0]
     }
     slot.len=static_cast<uint32_t>(frame_bytes.size());
+    slot.rsv=0;
     memcpy(slot.data, frame_bytes.data(), frame_bytes.size());
     ring.tail.store(tail+1, std::memory_order_release);
     pending_wakes_++;
@@ -213,6 +240,7 @@ struct ShmLink
       abort();  // argc <= 0 时不访问 argv[0]
     }
     slot.len=static_cast<uint32_t>(SLOT_BODY+body_len);
+    slot.rsv=0;
     memcpy(slot.data, head, head_len);
     if (body_len) {
       memcpy(slot.data+SLOT_BODY, body, body_len);
@@ -237,6 +265,7 @@ struct ShmLink
     ShmSlot& slot=ring.slots[tail%NSLOTS];
 
     slot.len=static_cast<uint32_t>(SLOT_BODY+12);
+    slot.rsv=1;  // 标记零拷贝描述符，接收端据此区分内联载荷
     (void)plen;
     memcpy(slot.data, head, head_len);
     memcpy(slot.data+SLOT_BODY, &off, sizeof(off));
@@ -277,7 +306,7 @@ struct ShmLink
         continue;
       }
 
-      fn(slot.data, static_cast<size_t>(slot.len));
+      fn(slot.data, static_cast<size_t>(slot.len), slot.rsv);
       ring.head.store(head+1, std::memory_order_release);
     }
   }
@@ -695,6 +724,10 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
 
     const auto body=msg.sender.get().payload_view();
     const size_t seg_bytes=52+body.size();
+    if (2+seg_bytes>sizeof(tx_buffer)) {
+      fprintf(stderr, "segment too large for tx buffer: %zu\n", seg_bytes);
+      return;
+    }
     if (tx_bytes+2+seg_bytes+2>dgram_max) {
       if(not flush_tx()){++tx_blocked;return;}
     }
@@ -742,8 +775,9 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
     if (not body.empty()) {
       memcpy(hdrp+52, body.data(), body.size());
     }
-    const uint16_t len16=uint16_t(seg_bytes);
-    memcpy(tx_buffer+tx_bytes, &len16, 2);
+    // 帧长按网络字节序写入，避免依赖主机字节序
+    tx_buffer[tx_bytes]=uint8_t(uint16_t(seg_bytes)>>8);
+    tx_buffer[tx_bytes+1]=uint8_t(uint16_t(seg_bytes));
     tx_bytes+=2+seg_bytes;
     if (++tx_segs>=batch) {
       flush_tx();
@@ -787,7 +821,8 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
         }
         size_t off=0;
         while (off+2<=size_t(dgram_len)) {
-          const uint16_t seg_len=*reinterpret_cast<const uint16_t*>(rx_buffers[k]+off);
+          // 逐字节拼出长度，避免未对齐解引用（UB）和主机字节序依赖
+          const uint16_t seg_len=uint16_t((uint16_t(rx_buffers[k][off])<<8)|uint8_t(rx_buffers[k][off+1]));
           const size_t start_off=off+2;
           off=start_off+seg_len;
           if (seg_len<TCPSegment::HEADER_LENGTH or off>size_t(dgram_len)) {
@@ -847,6 +882,7 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
       if (now-last_tick_ms>=1) {
         tcp.tick(now-last_tick_ms, tx_cb);
         if (tcp.rto_fired()) {
+          fprintf(stderr, "RTOFIRE\n");  // 供 bench 脚本统计 RTO 次数
           if(g_opt_mode){tcp.retx_all(tx_cb);}
           tcp.clear_rto_fired();
         }
@@ -988,8 +1024,20 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
 
     const auto body=msg.sender.get().payload_view();
     if (shm.zero_copy_ and shm.shared_base_ and not body.empty()) {
-
-      shm.push_desc(hdr, sizeof(hdr), uint64_t(body.data()-shm.shared_base_), uint32_t(body.size()));
+      const char* base=shm.shared_base_;
+      const char* b=body.data();
+      // 只有载荷确实落在共享映射内才走描述符；否则退回复制路径，
+      // 避免 body.data()-base 下溢成非法偏移。
+      if (b>=base and uint64_t(b-base)<=shm.shared_len_
+          and body.size()<=shm.shared_len_-uint64_t(b-base)) {
+        shm.push_desc(hdr, sizeof(hdr), uint64_t(b-base), uint32_t(body.size()));
+        return;
+      }
+      if (body.size()>sizeof(ShmSlot::data)-SLOT_BODY) {
+        fprintf(stderr, "zero-copy payload outside shared mapping: %zu bytes\n", body.size());
+        return;
+      }
+      shm.push_parts(hdr, sizeof(hdr), body.data(), body.size());
     } else if (shm.zero_copy_) {
       shm.push_desc(hdr, sizeof(hdr), 0, 0);
     } else {
@@ -1006,9 +1054,10 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
   };
 
   uint64_t last_rx_ms=timestamp_ms();
+  bool stdout_failed=false;  // stdout 写失败（慢消费者/管道断开）时收尾退出
   const auto flush_peer=[&]()->bool {
     bool got_any=false;
-    shm.pop_all([&](const char* p, size_t n) {
+    shm.pop_all([&](const char* p, size_t n, uint32_t rsv) {
       got_any=true;
       if (n<SLOT_BODY) {
         return;
@@ -1020,14 +1069,25 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
         return;
       }
       std::string_view payload;
-      if (shm.zero_copy_) {
-
+      if (rsv==1) {
+        // 零拷贝描述符：校验偏移落在共享映射内（用减法避免 off+plen 溢出）
+        if (n<SLOT_BODY+12) {
+          fprintf(stderr, "bad shm descriptor: short slot\n");
+          return;
+        }
         uint64_t off=0;
         uint32_t plen=0;
         memcpy(&off, p+SLOT_BODY, sizeof(off));
         memcpy(&plen, p+SLOT_BODY+8, sizeof(plen));
-        if (shm.shared_base_ and plen and off+plen<=shm.shared_len_) {
+        if (plen==0) {
+          payload={};
+        } else if (shm.shared_base_ and off<=shm.shared_len_
+                   and uint64_t(plen)<=shm.shared_len_-off) {
           payload=std::string_view(shm.shared_base_+off, plen);
+        } else {
+          fprintf(stderr, "bad shm descriptor: off=%llu len=%u cap=%llu\n",
+                  (unsigned long long)off, plen, (unsigned long long)shm.shared_len_);
+          return;
         }
       } else {
         payload=std::string_view(p+SLOT_BODY, n-SLOT_BODY);
@@ -1047,9 +1107,10 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
         tcp.set_skip_payload(false);
       }
       if (direct_out and contiguous_accepted and not payload.empty()) {
-
-        const auto wrote=::write(STDOUT_FILENO, payload.data(), payload.size());
-        (void)wrote;
+        if (not write_stdout_all(payload.data(), payload.size())) {
+          fprintf(stderr, "stdout write failed: %s\n", strerror(errno));
+          stdout_failed=true;
+        }
       }
     });
     if (got_any) {
@@ -1066,7 +1127,7 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
   bool done=false;
 
   const char* src=nullptr;
-  size_t src_len=0, src_off=0;
+  size_t src_len=0;
   if (not is_client) {
     struct stat st {};
     if (fstat(STDIN_FILENO, &st)==0 and S_ISREG(st.st_mode) and st.st_size>0) {
@@ -1214,25 +1275,6 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
     tcp.push(transmit_tx);
   }
 
-  const auto feed_mmap=[&]() {
-    if (src) {
-      return;
-    }
-    while (src and src_off<src_len) {
-      const uint64_t cap=outbound.available_capacity();
-      if (cap==0) {
-        break;
-      }
-      const size_t n=std::min<size_t>({ static_cast<size_t>(cap), src_len-src_off, size_t {1}<<20 });
-      outbound.push(std::string_view(src+src_off, n));
-      src_off+=n;
-    }
-    if (src and src_off>=src_len and not stdin_eof) {
-      outbound.close();
-      stdin_eof=true;
-    }
-  };
-
   const auto feed_stdin=[&]() {
     if (is_client or src or stdin_eof) {
       return;
@@ -1259,8 +1301,10 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
   const uint64_t loop_t0=timing ? nsec() : 0;
   auto base_time=timestamp_ms();
   while (not done) {
-    feed_mmap();
     feed_stdin();
+    if (stdout_failed) {
+      break;
+    }
 
     const bool busy=getenv("TCPSTACK_BUSY")!=nullptr;
 

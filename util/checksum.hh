@@ -44,6 +44,10 @@ public:
         if ((i&4095)==0) {
           sum_+=acc0+acc1+acc2+acc3;
           acc0=acc1=acc2=acc3=0;
+          // 立即折回 16 位，避免超长输入把 sum_ 累到 32 位溢出
+          while (sum_>0xffff) {
+            sum_=(sum_>>16)+static_cast<uint16_t>(sum_);
+          }
         }
       }
       sum_+=acc0+acc1+acc2+acc3;
@@ -74,7 +78,11 @@ public:
     return ~ret;
   }
 
-  void add(std::ranges::range auto&& data)
+  // 按元素累加（元素需能转成 string_view）；约束掉 string/string_view 本身，
+  // 避免它们被当成字符序列走这条重载
+  template<std::ranges::range R>
+    requires (!std::convertible_to<R, std::string_view>)
+  void add(R&& data)
   {
     for (const auto& x : data) {
       add(std::string_view {x});

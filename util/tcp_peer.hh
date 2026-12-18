@@ -141,6 +141,7 @@ public:
     // 把收到的 TCPSenderMessage 交给接收端
     // 性能优化：纯空段（无 SYN/FIN/RST、零载荷）不占序号也不改变接收流状态，
     // 跳过 receiver 以避免空 insert 触发 O(capacity) 的 pending 扫描
+    const bool urgent=msg.sender->SYN or msg.sender->FIN or msg.sender->RST;  // move 之前先取
     if (msg.sender->sequence_length()>0 or msg.sender->SYN or msg.sender->FIN or msg.sender->RST) {
       receiver_.receive(std::move(msg.sender));
     }
@@ -151,7 +152,6 @@ public:
     // Send reply if needed. 延迟 ACK 模式下只让控制段（SYN/FIN/RST）立即应答，
     // 数据段交给主循环 flush_ack 批量确认，避免每段一次跨进程往返
     push(transmit);
-    const bool urgent=msg.sender->SYN or msg.sender->FIN or msg.sender->RST;
     if (need_send_ and (not delayed_ack_ or urgent)) {
       send(sender_.make_empty_message(), transmit);
     }

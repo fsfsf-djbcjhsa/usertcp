@@ -13,3 +13,15 @@ add_test(NAME reassembler_order COMMAND test_reassembler_order)
 add_executable(test_tcp_loopback tcp_loopback.cc)
 target_link_libraries(test_tcp_loopback PRIVATE usertcp_debug util_debug)
 add_test(NAME tcp_loopback COMMAND test_tcp_loopback)
+
+add_executable(test_reassembler_skip reassembler_skip.cc)
+target_link_libraries(test_reassembler_skip PRIVATE usertcp_debug util_debug)
+add_test(NAME reassembler_skip COMMAND test_reassembler_skip)
+
+add_executable(test_tcp_zero_window tcp_zero_window.cc)
+target_link_libraries(test_tcp_zero_window PRIVATE usertcp_debug util_debug)
+add_test(NAME tcp_zero_window COMMAND test_tcp_zero_window)
+
+add_executable(test_checksum_fold checksum_fold.cc)
+target_link_libraries(test_checksum_fold PRIVATE usertcp_debug util_debug)
+add_test(NAME checksum_fold COMMAND test_checksum_fold)

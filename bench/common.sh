@@ -4,14 +4,22 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN_OPT="${TCPSTACK_BIN:-$ROOT/build-static/apps/endtoend_optimized}"
+# 没有 build-static 时退回常规构建目录，避免复现时找不到二进制
+if [[ ! -x "$BIN_OPT" && -x "$ROOT/build/apps/endtoend_optimized" ]]; then
+  BIN_OPT="$ROOT/build/apps/endtoend_optimized"
+fi
 BIN_TCP_NATIVE="${TCPSTACK_NATIVE_BIN:-$ROOT/build/apps/tcp_native}"
 SEED_DIR="${TCPSTACK_SEED_DIR:-$ROOT/bench/seeds}"
 OUT_DIR="${TCPSTACK_BENCH_OUT:-/tmp/usertcp_bench}"
 
 ensure_seeds() {
-  if [[ ! -s "$SEED_DIR/1m.bin" || ! -s "$SEED_DIR/10m.bin" || ! -s "$SEED_DIR/64k.bin" ]]; then
-    bash "$ROOT/bench/gen_seeds.sh" "$SEED_DIR"
-  fi
+  local f
+  for f in 64k 100k 1m 2m 10m; do
+    if [[ ! -s "$SEED_DIR/$f.bin" ]]; then
+      bash "$ROOT/bench/gen_seeds.sh" "$SEED_DIR"
+      return
+    fi
+  done
 }
 
 # 清理实验命名空间（只影响本基准固定使用的 ns1/ns2 与 veth1/veth2）

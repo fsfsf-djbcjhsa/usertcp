@@ -27,7 +27,7 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 
 - 同一拓扑、同一方向：ns1（服务端）→ ns2（客户端）；netem 同时挂在两端 veth（`ns1 veth1` 数据方向、`ns2 veth2` ACK 方向），延迟、限速、丢包双向对称。
 - `LOSS=1` / `LOSS=5` 表示**每个方向各 1% / 5%**，一个数据包一程被丢的概率约 2% / 9.75%，所以本轮丢包数字不能与旧版「仅数据方向 netem」的旧表直接对比。
-- 文件由固定随机种子生成（`bench/gen_seeds.sh`）；usertcp 用清理后 `build-static/apps/endtoend_optimized` 标准模式，内核用 `build/apps/tcp_native`（CUBIC / BBR）；同轮串行跑三趟取中位数。RTT100 用 `DELAY=50ms`；RTT200 用 `DELAY=100ms` 且 `QLIMIT=48`。
+- 文件由固定随机种子生成（`bench/gen_seeds.sh`）；usertcp 用清理后 `build-static/apps/endtoend_optimized`（`cmake -S . -B build-static -DCMAKE_BUILD_TYPE=Release && cmake --build build-static --target endtoend_optimized -j`；没有该目录时 `bench/common.sh` 自动退回 `build/apps/endtoend_optimized`），内核用 `build/apps/tcp_native`（CUBIC / BBR）；同轮串行跑三趟取中位数。RTT100 用 `DELAY=50ms`；RTT200 用 `DELAY=100ms` 且 `QLIMIT=48`。
 
 ## 终局对照（十档 × 三方 × 三趟，中位值，秒）
 
@@ -46,7 +46,7 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 
 本轮实测结论：
 
-1. **领先的档位**：64KB@4M（0.467s，快约 19%）、100Mbps 两档（1MB 0.805s 快 13%~17%；10MB 1.632s 快 6%~7%）。
+1. **领先的档位**：64KB@4M（0.467s，快约 19%）、100Mbps 两档（1MB 0.805s 快 13%~17%；10MB 1.632s 快 5.9%~7.8%）。
 2. **丢包档**：1% 丢包 2.689s（CUBIC 3.720s、BBR 2.653s，仅落后 1.4%）；5% 丢包 2.846s（CUBIC 13.041s、BBR 2.825s，落后 0.7%）；SACK 删段前带宽采样保持有效。
 3. **长 RTT 无损档**：Startup 首丢排队排水后，RTT200 1MB 由 3.566→3.314s（-7.1%，三趟 3.281~3.337s；CUBIC 3.203s，+3.5%；BBR 3.243s，+2.2%）；RTT200 2MB 5.732s（三趟 5.669~5.791s；CUBIC 5.395s，+6.2%；BBR 5.433s，+5.5%），与上一轮 5.734s 持平；追加 5 趟后合并 8 趟中位 5.671s（vs CUBIC +5.1%）。
 4. **长 RTT + 高丢包组合**：RTT200 + 双向 5% 下，1MB 7 趟中位 3.671s（BBR 3.521s，+4.3%；三趟常规档 2.846s 与 BBR 2.825s 接近；组合档 7 趟 3.467~6.001s，中位 3.671s，偶发 6s 离群）；2MB 3 趟中位 6.338s（BBR 5.945s，+6.6%）。
@@ -58,12 +58,13 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 
 | 项目 | 结果 |
 |---|---|
-| 时间 / 返回码 | `TIME 12.427` / `RCS 0` |
+| 时间 / 返回码 | `TIME 12.777` / `RCS 0`（原始输出 `bench/results-extra-2026-12-16.log:371`） |
 | 大小 / 校验 | `SIZE 1048576` / `MATCH YES`（seed MD5 `9834fccd0b6639ff0d4734c4a0ac238c`） |
 | 握手选项 | `mss 1400,wscale 7,sackOK,eol` |
-| SACK 证据 | tcpdump 抓到 `SACK_LINES 114` |
-| 队列丢包 | `ut_v0` dropped 193 pkts（数据方向），`ut_v1` dropped 62 pkts（ACK 方向） |
-| 服务端统计 | `STATS in_flight=0 win=61312 retrans_total=198` |
+| SACK 证据 | tcpdump 抓到 `SACK_LINES 88` |
+| 队列丢包 | `ut_v0` dropped 208 pkts（数据方向），`ut_v1` dropped 65 pkts（ACK 方向） |
+
+更早一轮曾测得 `TIME 12.427`、`SACK_LINES 114`、dropped 193/62，但那一轮的原始 stdout 没有入库（当前 `bench/tun_loss.sh` 也不再打印 `STATS` 行），因此本文档统一以有日志可查的 12.777 为准。
 
 本轮还通过该测试定位并修复：SACK 只有 4 块时，累计 ACK 前进后 `hole_retx_edge_` 未清零，导致后续洞被同一闸门挡住、只能等 RTO；已在 SACK 分支累计确认前进时清零。
 
@@ -101,17 +102,17 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 ### 长流与稳定性
 
 - 64MB @100Mbps q50000 RTT100（3 趟）：usertcp 6.497s（6.489~6.504）、CUBIC 6.466s、BBR 6.500s，均校验通过，长流吞吐与内核基本一致。
-- RTT200 2MB 追加 5 趟：5.673 / 5.881 / 5.665 / 5.661 / 5.666s，中位 5.669s；合并主表 3 趟共 8 趟中位 5.671s（vs CUBIC 5.395s，+5.1%），主表 5.732s 是偏上样本。
-- `bench/tun_loss.sh` 回归：`TIME 12.777`、`RCS 0`、`MATCH YES`、`SACK_LINES 88`、`SYN_OPTIONS mss 1400,wscale 7,sackOK,eol`，两端 qdisc dropped 208 / 65。
+- RTT200 2MB 追加 5 趟：5.673 / 5.881 / 5.665 / 5.661 / 5.666s，中位 5.666s；合并主表 3 趟共 8 趟中位 5.671s（vs CUBIC 5.395s，+5.1%），主表 5.732s 是偏上样本。
+- `bench/tun_loss.sh` 回归与上面「真实 tun 路径验证」是同一轮：`TIME 12.777`、`RCS 0`、`MATCH YES`、`SACK_LINES 88`、两端 qdisc dropped 208 / 65，原始输出见 `bench/results-extra-2026-12-16.log`。
 
 ### 补测暴露的剩余短板
 
-- 理想 iid 丢包/无损档已接近内核；**抖动（+16%~21%）与突发丢包（+16% 且偶发长尾）**仍是真实差距。与 BBR 混跑的 1.84 倍压制已由内核 CUBIC 对照确认是 BBRv1 固有偏斜，不列为 usertcp 短板。
+- 理想 iid 丢包/无损档已接近内核；**抖动（+20%~21%）与突发丢包（+16% 且偶发长尾）**仍是真实差距。与 BBR 混跑的 1.84 倍压制已由内核 CUBIC 对照确认是 BBRv1 固有偏斜，不列为 usertcp 短板。
 
 ## 构建与验证
 
 - 构建：`cmake -S . -B build && cmake --build build -j4`；静态优化二进制目标 `endtoend_optimized`。
-- 测试：`ctest --test-dir build --output-on-failure`，覆盖 ByteStream、Wrap32、Reassembler 与 TCPPeer 内存回环（含丢包重传）。
+- 测试：`ctest --test-dir build --output-on-failure`，覆盖 ByteStream、Wrap32、Reassembler（含超长 skip）、InternetChecksum（分段/1MB 输入）、TCPPeer 内存回环（含丢包重传）与零窗口 persist。
 - 验证：端到端文件传输均做全量 MD5 校验；benchmark 脚本与结果见 `bench/`。
 
 ## 主要开关
@@ -122,12 +123,20 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 | TCPSTACK_CWND_GAIN | 130 | 稳态在途窗口相对 rate×RTprop 的百分比（Startup/Drain 固定 100） |
 | TCPSTACK_RTO_MAX | 1000 | RTO 上限（ms） |
 | TCPSTACK_NET_STATS | 关 | 打印 `STATS` 统计 |
-| TCPSTACK_HOLESTATS / BWTRACE / CWTRACE / PACETRACE / LOSSTRACE / RATEPROBE | 关 | 各类探针 |
 | TCPSTACK_OPT | 关 | 实验性增强模式；主表为标准模式 |
+| TCPSTACK_NET / NET_BATCH / DGRAM_MAX | — / 32 / 1520 | UDP 隧道开关、每批段数、单个数据报上限 |
+| TCPSTACK_MAXPAY | 1460（opt 16K） | 单段最大载荷；零拷贝模式自动放大 |
+| TCPSTACK_WIN / WSHIFT / RCAP | — | 接收缓冲容量、窗口缩放、接收容量上限 |
+| TCPSTACK_DROP_PCT / DROP_SALT | 0 | 发送端本地模拟丢包（百分比 / 哈希盐） |
+| TCPSTACK_DIRECT_OUT / CLIENT_SKIP | 关 | 零拷贝直写 stdout / 客户端丢弃入站载荷 |
+| TCPSTACK_PACE / PACE_CAP / CWND_FLOOR / RETX_CAP / NO_BDP / BIGIW / EWMA | 关 | 调优与实验开关（pacing、窗口下限、重传上限、初始窗口、RTT 估计） |
+| TCPSTACK_TIMING / BUSY / SPIN_US | 关 / — / 50 | 各阶段耗时打点、忙轮询、空闲自旋微秒 |
 
 ## 复现
 
 ```bash
+cmake -S . -B build-static -DCMAKE_BUILD_TYPE=Release   # 可选：主基准使用的构建目录
+cmake --build build-static --target endtoend_optimized -j
 bash bench/gen_seeds.sh                 # 生成固定种子测试文件到 bench/seeds/
 bash bench/tiers.sh a 1                 # 单趟 a 组；组别 a..e
 bash bench/run_all.sh 3                 # 十档 × 三方 × 三趟，约 10~15 分钟
@@ -136,7 +145,7 @@ EXTRA="TCPSTACK_OPT=1 TCPSTACK_RTO_MAX=1000" bash bench/drop_std.sh   # 实验 o
 bash bench/tun_loss.sh                  # 真实 tun 路径 5% 双向丢包 + SACK 验证
 ```
 
-脚本需要 root，以及 `ip` / `tc` / `netem` / `tcpdump`；内核对照需要先构建 `tcp_native`，usertcp 主基准需要 `build-static/apps/endtoend_optimized`。脚本说明见 `bench/README.md`。
+脚本需要 root，以及 `ip` / `tc` / `netem` / `tcpdump`；内核对照需要先构建 `tcp_native`，usertcp 主基准优先用 `build-static/apps/endtoend_optimized`（缺失时自动退回 `build/apps/endtoend_optimized`）。脚本说明见 `bench/README.md`。
 
 ## 已知取舍与未解
 

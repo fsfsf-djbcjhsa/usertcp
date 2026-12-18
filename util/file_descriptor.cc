@@ -222,3 +222,7 @@ void FileDescriptor::set_blocking(bool blocking)
 
   internal_fd_->non_blocking_=not blocking;
 }
+
+// 显式实例化：避免依赖隐式实例化，在 -O2 与 sanitize 组合下出现未定义符号
+template int FileDescriptor::CheckSystemCall<int>(string_view, int) const;
+template long FileDescriptor::CheckSystemCall<long>(string_view, long) const;
