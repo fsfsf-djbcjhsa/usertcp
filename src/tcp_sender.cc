@@ -42,6 +42,7 @@ void TCPSender::set_std_mode(bool v)
 void TCPSender::push(const TransmitFunction& transmit)
 {
   const uint64_t cap=window_size_==0 ? 1 : window_size_;
+  uint64_t retx_quota=0;
   if(cwnd_init_){
     // 按窗口与未确认字节实时重算发送额度：待重传段视为已丢失、不计入在途，
     // 避免 cwnd 收缩或重传后额度只减不补、窗口与重传被卡死
@@ -60,14 +61,21 @@ void TCPSender::push(const TransmitFunction& transmit)
       if(qi<segs_.size()){pending+=segs_[qi].msg.sequence_length();}
     }
     const uint64_t eff_inflight=unsacked>pending?unsacked-pending:0;
-    send_quota_=quota_limit>eff_inflight?quota_limit-eff_inflight:0;
+    const uint64_t cwnd_quota=quota_limit>eff_inflight?quota_limit-eff_inflight:0;
+    // 窗口右沿硬约束：未确认序号空间不得超过 acked_abs_+cap（cap 对零窗口保留 1 字节探测位）。
+    // SACK/待重传只能从 cwnd 侧管道占用里扣除，不能放宽对端通告窗口。
+    const uint64_t edge=acked_abs_+cap;
+    const uint64_t wnd_quota=edge>next_abs_?edge-next_abs_:0;
+    retx_quota=cwnd_quota;
+    send_quota_=min(cwnd_quota,wnd_quota);
   } else {
     // 非标准模式（TUN 直通路径）：额度直接按「对端通告窗口 − 在途」推导，
     // 与旧引擎 send_win 口径一致，避免窗口重开时额度重复累积导致超窗发送
     const uint64_t inflight=next_abs_>acked_abs_ ? next_abs_-acked_abs_ : 0;
     send_quota_=cap>inflight ? cap-inflight : 0;
+    retx_quota=send_quota_;
   }
-  uint64_t& quota=send_quota_;
+  uint64_t quota=send_quota_;
 
   while(!retx_q_.empty()){
     const uint64_t sb=retx_q_.front().seg_start;
@@ -76,12 +84,13 @@ void TCPSender::push(const TransmitFunction& transmit)
     if(q==segs_.size()){retx_q_pop_front();continue;}
     TCPSenderMessage& rm=segs_[q].msg;
     const uint64_t rlen=rm.sequence_length();
-    if(rlen>quota){break;}
+    if(rlen>retx_quota){break;}
     if(pace_on_ && pace_tokens_<rlen){break;}
     transmit(rm);
     segs_[q].sent_us=now_us_;
     ++segs_[q].retx_cnt;++total_retx_;
-    quota-=rlen;
+    retx_quota-=rlen;
+    quota=quota>rlen?quota-rlen:0;
     if(pace_on_){pace_tokens_=pace_tokens_>rlen?pace_tokens_-rlen:0;}
     retx_q_pop_front();
     if(not rto_running_){rto_running_=true;rto_elapsed_us_=0;}
@@ -162,12 +171,18 @@ TCPSenderMessage TCPSender::make_empty_message() const
 // 接收判定
 void TCPSender::receive(const TCPReceiverMessage& msg, const TransmitFunction& transmit)
 {
-  window_size_=(uint64_t)msg.window_size << window_shift;
   const uint64_t rate_now_us=now_us_;
   if(msg.RST){writer().set_error();}  // 对端报RST -> 本端流置错
   if(!msg.ackno.has_value()){return;}
   const uint64_t new_acked=msg.ackno.value().unwrap(isn_,next_abs_);
   if(new_acked>next_abs_){return;}  // 超前确认,整张回执丢弃
+  // 窗口字段随 ACK 序号定锚：只接受不早于上次窗口更新确认点的 ACK 带来的窗口，
+  // 避免乱序/重复 ACK 把旧的大窗口值贴到新确认点上造成超窗发送
+  if(!wl_valid_ or new_acked>=wl_ack_abs_){
+    window_size_=(uint64_t)msg.window_size << window_shift;
+    wl_ack_abs_=new_acked;
+    wl_valid_=true;
+  }
   handle_ack(new_acked,msg,rate_now_us,transmit);
 }
 
@@ -262,6 +277,7 @@ void TCPSender::handle_ack(uint64_t new_acked, const TCPReceiverMessage& msg, ui
 // 处理 SACK
 void TCPSender::handle_sack(const TCPReceiverMessage& msg, uint64_t new_acked, uint64_t ack_delta, uint64_t rate_now_us, const TransmitFunction& transmit)
 {
+  if(new_acked<acked_abs_){return;}  // 过期 ACK 的 SACK 信息不采信，避免已累计确认区间被重复计入 delivered
   uint64_t sack_delta=0, sack_high=0;
   pipe_sacked_=0;
   uint64_t cursor=new_acked;
@@ -465,6 +481,8 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
         }
       }
       rate=max<uint64_t>(bw_max_bps_*gain_cc_/1000,1);
+      // 速率下限：不低于 4×MSS/RTprop（与 cwnd 地板同源），避免极小带宽样本把发送拖入停滞
+      rate=max<uint64_t>(rate, 4*max_payload_*1000000/max<uint64_t>(rtt_prop,1));
 
       static const uint64_t cwnd_gain=[] {
         const char* e=getenv("TCPSTACK_CWND_GAIN");
@@ -487,7 +505,16 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
 
     uint64_t cap_bytes=max<uint64_t>(cap_mss*max_payload_, rate/1000);
     const uint64_t cap=min<uint64_t>(cap_bytes, cwnd_);
-    pace_tokens_=min<uint64_t>(pace_tokens_+dt_us*rate/1000000, cap);
+    // 令牌回补按亚字节余数累积：dt_us*rate 常小于 1e6，直接整除会被截成 0 导致令牌永不回补
+    if(dt_us>0){
+      const uint64_t secs=dt_us/1000000, rem_us=dt_us%1000000;
+      uint64_t grow=secs*rate;
+      const uint64_t sub=rem_us*rate;
+      grow+=sub/1000000;
+      pace_frac_+=sub%1000000;
+      if(pace_frac_>=1000000){pace_frac_-=1000000;++grow;}
+      pace_tokens_=min<uint64_t>(pace_tokens_+grow, cap);
+    }
   }
   // TLP/RACK/RTO 计时与探针
   if(!rto_running_||segs_.empty()){return;}

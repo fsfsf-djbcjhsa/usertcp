@@ -130,6 +130,8 @@ Reader& reader(){return input_.reader();}
   uint64_t acked_abs_=0;  // 累计确认绝对序号（abs）
   uint64_t next_abs_=0;  // 下一个新段绝对序号（abs）
   uint64_t window_size_=1;  // 对端通告窗口字节数
+  uint64_t wl_ack_abs_=0;  // 最近一次被接受的窗口更新所对应的确认点（窗口更新定锚校验）
+  bool wl_valid_=false;  // 是否已接受过窗口更新
   bool fin_sent_=false;  // FIN 已随段发出
 
   uint64_t now_us_=1;  // 虚拟单调时钟（us），仅由 tick(dt_us) 推进
@@ -262,6 +264,7 @@ size_t find_seg_by_start(uint64_t st) const {
   bool std_mode_ {false};  // 标准数据面模式
   bool pace_on_{};  // 启用令牌桶 pacing
   uint64_t pace_tokens_{};  // 当前 pacing 令牌字节
+  uint64_t pace_frac_{};  // pacing 回补的亚字节余数（分子单位 1e-6 字节）
 
   uint64_t rtt_min_us_ {~0ull};  // 观测到的最小 RTT(us)
 

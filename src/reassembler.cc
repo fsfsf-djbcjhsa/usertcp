@@ -108,7 +108,7 @@ void Reassembler::insert(uint64_t first_index, string_view data, bool is_last_su
 {
   const ll len=data.size();
   const ll avail=output_.writer().available_capacity();
-  if(is_last_substring){last_=true;end_=first_index+len;}
+  if(is_last_substring){last_=true;end_=max<uint64_t>(end_, first_index+len);}
 
   if(first_index<=scan_){
     const ll lo=(ll)scan_;

@@ -24,8 +24,10 @@ void TCPReceiver::receive(TCPSenderMessage message)  //abs
   if(abs_index>win_end){return;}  // 起点落在窗口外的段直接丢弃，与 receive_raw 口径一致
   std::string_view payload=message.payload_view();
   const uint64_t avail=win_end>abs_index ? win_end-abs_index : 0;
-  if(payload.size()>avail){payload=payload.substr(0, static_cast<size_t>(avail));}
-  reassembler_.insert(abs_index, payload, message.FIN);
+  const bool truncated=payload.size()>avail;
+  if(truncated){payload=payload.substr(0, static_cast<size_t>(avail));}
+  // 段被接收窗口截断时不能携带 FIN：FIN 只对其真实序号位置有效，提前记终点会导致流提前关闭丢数据
+  reassembler_.insert(abs_index, payload, message.FIN and not truncated);
   sack_=reassembler_.sack_;
 }
 
@@ -48,15 +50,17 @@ bool TCPReceiver::receive_raw(Wrap32 seqno, bool SYN, bool FIN, bool RST, std::s
   // 段尾超出接收窗口时截断，避免把超出容量的长度交给重组器（skip 分支尤其重要）
   const uint64_t win_end=pushed+room;
   const uint64_t avail=win_end>abs_index ? win_end-abs_index : 0;
-  if(payload.size()>avail){payload=payload.substr(0, static_cast<size_t>(avail));}
+  const bool truncated=payload.size()>avail;
+  if(truncated){payload=payload.substr(0, static_cast<size_t>(avail));}
+  const bool fin_ok=FIN and not truncated;  // 被窗口截断的段不携带 FIN
 
   if(skip_payload_ and abs_index==pushed){
-    reassembler_.skip(payload.size(), FIN);
+    reassembler_.skip(payload.size(), fin_ok);
     sack_=reassembler_.sack_;
     return true;
   }
 
-  reassembler_.insert(abs_index, payload, FIN);
+  reassembler_.insert(abs_index, payload, fin_ok);
   sack_=reassembler_.sack_;
 
   return false;

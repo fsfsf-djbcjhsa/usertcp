@@ -279,7 +279,12 @@ inline int pass_fd(bool is_sender, const char* path, int fd_to_send)
   }
   sockaddr_un addr {};
   addr.sun_family=AF_UNIX;
-  snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", path);
+  const size_t path_len=strlen(path)+1;
+  if(path_len>sizeof(addr.sun_path)){
+    ::close(u);
+    return -1;
+  }
+  memcpy(addr.sun_path, path, path_len);
 
   if (is_sender) {
     ::unlink(path);
