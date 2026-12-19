@@ -14,7 +14,7 @@ OUT_DIR="${TCPSTACK_BENCH_OUT:-/tmp/usertcp_bench}"
 
 ensure_seeds() {
   local f
-  for f in 64k 100k 1m 2m 10m; do
+  for f in 64k 100k 1m 2m 10m 64m; do
     if [[ ! -s "$SEED_DIR/$f.bin" ]]; then
       bash "$ROOT/bench/gen_seeds.sh" "$SEED_DIR"
       return

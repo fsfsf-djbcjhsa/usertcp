@@ -132,7 +132,8 @@ void Reassembler::insert(uint64_t first_index, string_view data, bool is_last_su
   }
 
   sack_.erase(sack_.begin(), sack_.lower_bound(scan_));
-  if(last_ && scan_==end_ && pending_==0){output_.writer().close();}
+  // FIN 可能停在已扫过的旧序号上（重复/畸形段）：scan_>=end_ 即视为流到终点
+  if(last_ && scan_>=end_ && pending_==0){output_.writer().close();}
 }
 
 // 返回尚未交付的字节数

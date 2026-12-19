@@ -11,6 +11,13 @@
 #include <sys/socket.h>
 #include <utility>
 
+// 线程内调试输出默认静默；排查时用 -DUSERTCP_SOCK_DEBUG 打开
+#ifdef USERTCP_SOCK_DEBUG
+#define USOCK_LOG(...) do { std::cerr<<__VA_ARGS__; } while (false)
+#else
+#define USOCK_LOG(...) do {} while (false)
+#endif
+
 static constexpr size_t TCP_TICK_MS=10;
 
 inline uint64_t timestamp_ms()
@@ -87,10 +94,10 @@ void TCPUserSocket<AdaptT>::_initialize_TCP(const TCPConfig& config)
 
       // 调试输出：
       if (_thread_data.eof() and _tcp.value().sender().sequence_numbers_in_flight()==0 and not _fully_acked) {
-        std::cerr<<"DEBUG: usertcp outbound stream to "<<_datagram_adapter.config().destination.to_string()
-                 <<" has been fully acknowledged.\n";
-        std::cerr<<"STATS in_flight="<<_tcp.value().sender().sequence_numbers_in_flight()
-                 <<" retrans_total="<<_tcp.value().sender().total_retransmissions()<<"\n";
+        USOCK_LOG("DEBUG: usertcp outbound stream to "<<_datagram_adapter.config().destination.to_string()
+                  <<" has been fully acknowledged.\n"
+                  <<"STATS in_flight="<<_tcp.value().sender().sequence_numbers_in_flight()
+                  <<" retrans_total="<<_tcp.value().sender().total_retransmissions()<<"\n");
         _fully_acked=true;
       }
     },
@@ -124,10 +131,10 @@ void TCPUserSocket<AdaptT>::_initialize_TCP(const TCPConfig& config)
       }
 
       if (_outbound_shutdown) {
-        std::cerr<<"DEBUG: usertcp outbound stream to "<<_datagram_adapter.config().destination.to_string()
-                 <<" finished ("<<_tcp.value().sender().sequence_numbers_in_flight()<<" seqno"
-                 <<(_tcp.value().sender().sequence_numbers_in_flight()==1 ? "" : "s")
-                 <<" still in flight).\n";
+        USOCK_LOG("DEBUG: usertcp outbound stream to "<<_datagram_adapter.config().destination.to_string()
+                  <<" finished ("<<_tcp.value().sender().sequence_numbers_in_flight()<<" seqno"
+                  <<(_tcp.value().sender().sequence_numbers_in_flight()==1 ? "" : "s")
+                  <<" still in flight).\n");
       }
 
       _tcp->push([&](auto x) {_datagram_adapter.write(x);});
@@ -143,7 +150,7 @@ void TCPUserSocket<AdaptT>::_initialize_TCP(const TCPConfig& config)
       _tcp->push([&](auto x) {_datagram_adapter.write(x);});
     },
     [&] {
-      std::cerr<<"DEBUG: usertcp outbound stream had error.\n";
+      USOCK_LOG("DEBUG: usertcp outbound stream had error.\n");
       _tcp->outbound_writer().set_error();
     });
 
@@ -182,8 +189,8 @@ void TCPUserSocket<AdaptT>::_initialize_TCP(const TCPConfig& config)
         _inbound_shutdown=true;
 
         // 调试输出：
-        std::cerr<<"DEBUG: usertcp inbound stream from "<<_datagram_adapter.config().destination.to_string()
-                 <<" finished "<<(inbound.has_error() ? "uncleanly.\n" : "cleanly.\n");
+        USOCK_LOG("DEBUG: usertcp inbound stream from "<<_datagram_adapter.config().destination.to_string()
+                  <<" finished "<<(inbound.has_error() ? "uncleanly.\n" : "cleanly.\n"));
       }
     },
     [&] {
@@ -193,7 +200,7 @@ void TCPUserSocket<AdaptT>::_initialize_TCP(const TCPConfig& config)
     },
     [&] {},
     [&] {
-      std::cerr<<"DEBUG: usertcp inbound stream had error.\n";
+      USOCK_LOG("DEBUG: usertcp inbound stream had error.\n");
       _tcp->inbound_reader().set_error();
     });
 }
@@ -243,9 +250,9 @@ void TCPUserSocket<AdaptT>::wait_until_closed()
 {
   shutdown(SHUT_RDWR);
   if (_tcp_thread.joinable()) {
-    std::cerr<<"DEBUG: usertcp waiting for clean shutdown... ";
+    USOCK_LOG("DEBUG: usertcp waiting for clean shutdown... ");
     _tcp_thread.join();
-    std::cerr<<"done.\n";
+    USOCK_LOG("done.\n");
   }
 }
 
@@ -262,7 +269,7 @@ void TCPUserSocket<AdaptT>::connect(const TCPConfig& c_tcp, const FdAdapterConfi
 
   _datagram_adapter.config_mut()=c_ad;
 
-  std::cerr<<"DEBUG: usertcp connecting to "<<c_ad.destination.to_string()<<"...\n";
+  USOCK_LOG("DEBUG: usertcp connecting to "<<c_ad.destination.to_string()<<"...\n");
 
   if (not _tcp.has_value()) {
     throw std::runtime_error("TCPPeer not successfully initialized");
@@ -276,9 +283,9 @@ void TCPUserSocket<AdaptT>::connect(const TCPConfig& c_tcp, const FdAdapterConfi
 
   _tcp_loop([&] {return _tcp->sender().sequence_numbers_in_flight()==1;});
   if (_tcp->inbound_reader().has_error()) {
-    std::cerr<<"DEBUG: usertcp error on connecting to "<<c_ad.destination.to_string()<<".\n";
+    USOCK_LOG("DEBUG: usertcp error on connecting to "<<c_ad.destination.to_string()<<".\n");
   } else {
-    std::cerr<<"DEBUG: usertcp successfully connected to "<<c_ad.destination.to_string()<<".\n";
+    USOCK_LOG("DEBUG: usertcp successfully connected to "<<c_ad.destination.to_string()<<".\n");
   }
 
   _tcp_thread=std::thread(&TCPUserSocket::_tcp_main, this);
@@ -298,9 +305,9 @@ void TCPUserSocket<AdaptT>::listen_and_accept(const TCPConfig& c_tcp, const FdAd
   _datagram_adapter.config_mut()=c_ad;
   _datagram_adapter.set_listening(true);
 
-  std::cerr<<"DEBUG: usertcp listening for incoming connection...\n";
+  USOCK_LOG("DEBUG: usertcp listening for incoming connection...\n");
   _tcp_loop([&] {return (not _tcp->has_ackno()) or (_tcp->sender().sequence_numbers_in_flight());});
-  std::cerr<<"DEBUG: usertcp new connection from "<<_datagram_adapter.config().destination.to_string()<<".\n";
+  USOCK_LOG("DEBUG: usertcp new connection from "<<_datagram_adapter.config().destination.to_string()<<".\n");
 
   _tcp_thread=std::thread(&TCPUserSocket::_tcp_main, this);
 }
@@ -315,12 +322,11 @@ void TCPUserSocket<AdaptT>::_tcp_main()
     _tcp_loop([] {return true;});
     shutdown(SHUT_RDWR);
     if (not _tcp.value().active()) {
-      std::cerr<<"DEBUG: usertcp TCP connection finished "
-               <<(_tcp->inbound_reader().has_error() ? "uncleanly.\n" : "cleanly.\n");
+      USOCK_LOG("DEBUG: usertcp TCP connection finished "
+                <<(_tcp->inbound_reader().has_error() ? "uncleanly.\n" : "cleanly.\n"));
     }
     _tcp.reset();
   } catch (const std::exception& e) {
     std::cerr<<"Exception in TCPConnection runner thread: "<<e.what()<<"\n";
-    throw e;
   }
 }

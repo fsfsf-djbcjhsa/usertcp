@@ -30,11 +30,24 @@ void Writer::push(string_view data)
   }
 }
 
-// 丢弃指定长度未读数据
+// 跳过流尾 len 字节（等价于追加后立即丢弃）；已缓冲的未读数据留在队首
 void Writer::skip(uint64_t len)
 {
+  const uint64_t b=w-r;
+  if(len==0 || b==0 || c==0){
+    w+=len;
+    r+=len;
+    return;
+  }
+  string tmp(b, '\0');
+  const uint64_t old_pos=r%c, first=min(b, c-old_pos);
+  memcpy(tmp.data(), buf_.data()+old_pos, first);
+  if(first<b){memcpy(tmp.data()+first, buf_.data(), b-first);}
   w+=len;
   r+=len;
+  const uint64_t pos=r%c, n1=min(b, c-pos);
+  memcpy(buf_.data()+pos, tmp.data(), n1);
+  if(n1<b){memcpy(buf_.data(), tmp.data()+n1, b-n1);}
 }
 
 // 关闭写端

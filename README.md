@@ -29,7 +29,7 @@ UserTCP 是一个使用 C++20 实现的 Linux 用户态 TCP/IP 协议栈，支�
 ├── src/                  # 协议栈核心：TCP 收发端、重组器、字节流、IP/路由/网络接口
 ├── util/                 # 事件循环、套接字封装、TCP/UDP/IP/ARP 工具与适配器
 ├── apps/                 # 端到端示例、TUN/UDP 隧道与内核 TCP 对照程序
-├── tests/                # 自写核心测试：字节流、序号回绕、重组、TCP 回环
+├── tests/                # 自写核心测试：字节流、序号回绕、重组、校验和、回环、persist、虚拟时钟
 ├── bench/                # netns + veth + netem 对比基准与真实 TUN 丢包验证
 ├── PERFORMANCE.md        # 完整性能数据、公平性口径与已知弱项
 └── CMakeLists.txt

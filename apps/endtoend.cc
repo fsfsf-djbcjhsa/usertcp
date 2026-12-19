@@ -740,7 +740,8 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
   TCPPeer::TransmitFunction tx_cb;
   const auto transmit=[&](TCPMessage msg) {
     const uint32_t seq_raw=msg.sender.get().seqno.unwrap(Wrap32 {0}, 0);
-    const uint32_t seg_no=seq_raw/1460;
+    // SYN 占 1 个序号：数据段按 (seq-1)/1460 对齐段边界，SYN 单独归一个桶
+    const uint32_t seg_no=msg.sender.get().SYN ? 0xFFFFFFFFU : (seq_raw>0 ? seq_raw-1 : 0)/1460;
     if (drop_pct) {
       const uint32_t k=drop_send_count[seg_no]++;
       uint32_t h=(seg_no*2654435761U)^(k*40503U)^(drop_salt*2246822519U);
@@ -986,8 +987,8 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
 
     internet_socket.bind(bounce_address);
     internet_socket.connect(peer_sockaddress);
-    internet_socket.set_blocking(false);
   }
+  internet_socket.set_blocking(false);
 
   mallopt(M_MMAP_THRESHOLD, 64*1024*1024);
   mallopt(M_TRIM_THRESHOLD, 256*1024*1024);
@@ -1142,7 +1143,9 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
         payload,
         transmit_tx,
         nullptr);
-      if (direct_out and not contiguous_accepted) {
+      // 只有真正写入过数据/控制位的段才需要退出直通；纯 ACK 不影响 skip_payload
+      if (direct_out and not contiguous_accepted
+          and (not payload.empty() or (flags&0b0000'0111U)!=0)) {
 
         direct_out=false;
         tcp.set_skip_payload(false);
@@ -1434,6 +1437,7 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
              <<" total_ms="<<(nsec_pb()-pb_t0)/1e6<<"\n";
   }
   if (src) {
+    tcp.set_ext_source(nullptr, 0);
     ::munmap(const_cast<char*>(src), src_len);
   }
   if (is_client and shm.shared_base_) {

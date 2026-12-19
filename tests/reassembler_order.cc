@@ -49,5 +49,13 @@ int main()
   overlapping.insert(0, "abc", false);
   REQUIRE(overlapping.count_bytes_pending()==0);
   REQUIRE(drain(overlapping.reader())=="abcdefgh");
+
+  // 停在旧序号上的 FIN 不能卡死关闭流程
+  Reassembler stale(ByteStream {8});
+  stale.insert(0, "abcd", false);
+  REQUIRE(drain(stale.reader())=="abcd");
+  stale.insert(2, "", true);
+  REQUIRE(stale.writer().is_closed());
+  REQUIRE(stale.reader().is_finished());
   return 0;
 }

@@ -58,7 +58,7 @@ public:
     const auto field=receiver_.send().window_size;
     const uint64_t thresh=std::max<uint64_t>(1, field/4);
     if ((field>last_wu_field_ and (last_wu_field_==0 or field-last_wu_field_>=thresh))
-        or (field>0 and receiver_.writer().is_closed())) {
+        or (field>0 and receiver_.writer().is_closed() and field!=last_wu_field_)) {
       send(sender_.make_empty_message(), transmit);
     }
   }

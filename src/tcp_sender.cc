@@ -32,7 +32,6 @@ void TCPSender::set_std_mode(bool v)
     max_payload_=1460;
     cwnd_=1460*(getenv("TCPSTACK_BIGIW")?41:10);
     pace_on_=true;
-    cwnd_init_=true;
     {const char* rc=getenv("TCPSTACK_RETX_CAP");retx_cap_= rc? strtoull(rc,nullptr,10) : 0;}
     send_quota_=0;
     pace_tokens_=cwnd_;
@@ -392,9 +391,10 @@ bool TCPSender::cc_loss_is_congestion_(uint64_t ack_edge)
 // 首次丢包若发生在 Startup 且排队膨胀，临时按 1× 排水两个 RTprop
 void TCPSender::cc_loss_punish_(uint64_t ack_edge)
 {
+  // 非拥塞丢包不消耗首丢标记，等真正拥塞丢包再按首丢处理
+  if(!cc_loss_is_congestion_(ack_edge)){return;}
   const bool first_loss=first_loss_;
   first_loss_=false;
-  if(!cc_loss_is_congestion_(ack_edge)){return;}
   const uint64_t now=now_us_;
   if(first_loss && startup_ && rtt_min_us_!=~0ull && rtt_min_us_>0
      && srtt_def_(0) > rtt_min_us_+max<uint64_t>(10000, rtt_min_us_/10)){

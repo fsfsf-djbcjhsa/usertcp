@@ -44,6 +44,22 @@ int main()
   REQUIRE(w.is_closed());
   REQUIRE(r.is_finished());
 
+  // skip 只跳过流尾，不吞掉尚未读走的缓冲字节
+  ByteStream sk(8);
+  sk.writer().push(std::string("abcdefgh"));
+  sk.reader().pop(2);
+  sk.writer().skip(3);
+  REQUIRE(sk.writer().bytes_pushed()==11);
+  REQUIRE(sk.reader().bytes_popped()==5);
+  REQUIRE(sk.reader().bytes_buffered()==6);
+  std::string kept;
+  while(sk.reader().bytes_buffered()>0) {
+    const auto chunk=sk.reader().peek();
+    kept.append(chunk);
+    sk.reader().pop(chunk.size());
+  }
+  REQUIRE(kept=="cdefgh");
+
   ByteStream broken(4);
   REQUIRE(!broken.has_error());
   broken.set_error();
