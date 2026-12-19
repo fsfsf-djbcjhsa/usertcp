@@ -171,6 +171,8 @@ Reader& reader(){return input_.reader();}
   uint8_t dup_acks_=0;  // 连续重复 ACK 数
   bool in_fast_recovery_=false;  // 快速恢复标记
   uint64_t hole_retx_edge_=0;  // 同一洞不重复补发的边界
+  uint64_t hole_rescan_us_=0;  // 被重排保护期挡下的洞段最早复查时刻(us)
+  uint64_t hole_rescan_limit_=0;  // 洞段复查右边界
 
   // BBR 状态机与增益控制
   uint64_t gain_cc_=2885;  // 当前 pacing 增益（千分比）
@@ -180,25 +182,6 @@ Reader& reader(){return input_.reader();}
   uint64_t probe_wait_=0;  // ProbeBW 巡航拍数
   uint64_t probe_round_=0;  // ProbeBW 阶段 0巡航 1探测 2排水
   uint64_t retx_cap_=0;  // 单段重传次数上限(0不限)
-
-    // 返回拥塞窗口下限
-uint64_t cwnd_floor() const {
-    static const uint64_t n=[] {
-      const char* e=getenv("TCPSTACK_CWND_FLOOR");
-      if(e){return (uint64_t)strtoull(e,nullptr,10);}
-      return (uint64_t)8;
-    }();
-    uint64_t f=n*max_payload_;
-
-    static const bool no_bdp=getenv("TCPSTACK_NO_BDP")!=nullptr;
-    if(std_mode_ && bw_max_bps_>0 && !no_bdp){
-      const uint64_t rtt_prop=(rtt_min_us_!=~0ull && rtt_min_us_>0)
-                                 ? rtt_min_us_ : std::max<uint64_t>(srtt_def_(30000),1);
-      const uint64_t bdp=bw_max_bps_*rtt_prop/1000000;
-      if(bdp>f){f=bdp;}
-    }
-    return f;
-  }
 
   // 发送额度与带宽估计
   uint64_t send_quota_=0;  // 当前发送额度（按窗口与未确认在途字节实时重算）
@@ -243,6 +226,24 @@ void retx_q_rename(uint64_t old_st, uint64_t new_st) {
     }
     retx_q_set_.insert(new_st);
     for(auto& e : retx_q_){if(e.seg_start==old_st){e.seg_start=new_st;break;}}
+  }
+
+  // 把 [new_acked, hole_limit) 内已过重排保护期的段登记进重传队列，返回仍需复查的最早时刻（0 表示无）
+  uint64_t queue_hole_retx_(uint64_t new_acked, uint64_t hole_limit, uint64_t supp) {
+    uint64_t next_us=0;
+    for(size_t q=0; q<segs_.size(); ++q){
+      const uint64_t seg_begin=segs_[q].end-segs_[q].msg.sequence_length();
+      if(seg_begin>=hole_limit){break;}
+      if(segs_[q].end<=new_acked){continue;}
+      if(retx_q_has(seg_begin) or (retx_cap_ and segs_[q].retx_cnt>=retx_cap_)){continue;}
+      if(segs_[q].sent_us and now_us_-segs_[q].sent_us<supp){
+        const uint64_t t=segs_[q].sent_us+supp;
+        if(next_us==0 or t<next_us){next_us=t;}
+        continue;
+      }
+      retx_q_push(seg_begin);
+    }
+    return next_us;
   }
 
   // 按起点二分查找发送段

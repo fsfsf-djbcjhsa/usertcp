@@ -265,11 +265,16 @@ void TCPSender::handle_sack(const TCPReceiverMessage& msg, uint64_t new_acked, u
   uint64_t sack_delta=0, sack_high=0;
   pipe_sacked_=0;
   uint64_t cursor=new_acked;
+  uint64_t hole_start=~0ULL;
   for(const auto& [k, v] : msg.sack_){
-    if(v>sack_high){sack_high=v;}
-    const uint64_t pipe_lo=max(k,cursor), pipe_hi=min(v,next_abs_);
+    if(k>=next_abs_){continue;}  // 越过发送右缘的块整块忽略
+    const uint64_t v_hi=v<next_abs_?v:next_abs_;
+    if(v_hi<=k){continue;}
+    if(v_hi>sack_high){sack_high=v_hi;}
+    if(k<hole_start){hole_start=k;}
+    const uint64_t pipe_lo=max(k,cursor), pipe_hi=v_hi;
     if(pipe_lo<pipe_hi){pipe_sacked_+=pipe_hi-pipe_lo;cursor=pipe_hi;}
-    const uint64_t lo=k>new_acked?k:new_acked, hi=v<next_abs_?v:next_abs_;
+    const uint64_t lo=k>new_acked?k:new_acked, hi=v_hi;
     if(lo<hi){
       auto it=deliv_sacked_.lower_bound(lo);
       if(it!=deliv_sacked_.begin()){auto p=std::prev(it);if(p->second>=lo){it=p;}}
@@ -287,7 +292,7 @@ void TCPSender::handle_sack(const TCPReceiverMessage& msg, uint64_t new_acked, u
   }
   const uint64_t deliv_new=ack_delta+sack_delta;
   delivered_abs_+=deliv_new;
-  if(!msg.sack_.empty()){
+  if(hole_start!=~0ULL){
     uint64_t rack_right_us=0;
     {
       const auto it=partition_point(segs_.begin(),segs_.end(),[&](const SegEntry& e){return e.end<sack_high;});
@@ -336,28 +341,25 @@ void TCPSender::handle_sack(const TCPReceiverMessage& msg, uint64_t new_acked, u
       if(rack_right_us){rack_xmit_us_=rack_right_us;}
     }
 
-    if(new_acked>acked_abs_){hole_retx_edge_=0;}
-    const uint64_t hole_start=msg.sack_.begin()->first;
-
+    if(new_acked>acked_abs_){hole_retx_edge_=0;hole_rescan_us_=0;}
     const bool batch_holes=std_mode_;
     const uint64_t hole_limit=batch_holes ? max(hole_start, sack_high) : hole_start;
     if(hole_start>new_acked&&hole_start!=hole_retx_edge_&&!segs_.empty()&&transmit){
-      const uint64_t supp=max<uint64_t>(srtt_def_(100000),10000);
-      for(size_t q=0; q<segs_.size(); ++q){
-        const uint64_t seg_begin=segs_[q].end-segs_[q].msg.sequence_length();
-        if(seg_begin>=hole_limit){break;}
-        if(segs_[q].end<=new_acked){continue;}
-        if(std_mode_){
-          if(retx_q_has(seg_begin) || (retx_cap_ && segs_[q].retx_cnt>=retx_cap_)){continue;}
-          if(segs_[q].sent_us && now_us_-segs_[q].sent_us<supp){continue;}
-          retx_q_push(seg_begin);
-        } else {
+      if(std_mode_){
+        const uint64_t supp=max<uint64_t>(srtt_def_(100000),10000);
+        hole_rescan_limit_=hole_limit;
+        hole_rescan_us_=queue_hole_retx_(new_acked, hole_limit, supp);
+      } else {
+        for(size_t q=0; q<segs_.size(); ++q){
+          const uint64_t seg_begin=segs_[q].end-segs_[q].msg.sequence_length();
+          if(seg_begin>=hole_limit){break;}
+          if(segs_[q].end<=new_acked){continue;}
           transmit(segs_[q].msg);
           segs_[q].sent_us=now_us_;
           ++segs_[q].retx_cnt;
           ++total_retx_;
+          if(not batch_holes){break;}
         }
-        if(not batch_holes){break;}
       }
 
       hole_retx_edge_=hole_limit;
@@ -501,12 +503,18 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
                                  : std::max<uint64_t>(20000, srtt+srtt/2);
     const uint64_t now=now_us_;
     if(cwnd_init_ && window_size_>0 && rto_elapsed_us_<rto_us_&&stall_us_>=thr&&last_probe_us_>=thr){
-      transmit(segs_[0].msg);
-      segs_[0].sent_us=now;
-      ++segs_[0].retx_cnt;
-      last_probe_us_=0;
+      // TLP 探针重传最老未确认段，同样过 pacing 令牌闸门并计入总重传
+      const uint64_t plen=segs_[0].msg.sequence_length();
+      if(not pace_on_ or pace_tokens_>=plen){
+        if(pace_on_){pace_tokens_-=plen;}
+        transmit(segs_[0].msg);
+        segs_[0].sent_us=now;
+        ++segs_[0].retx_cnt;
+        ++total_retx_;
+        last_probe_us_=0;
 
-      if(++tlp_probes_<=2){rto_elapsed_us_=0;}
+        if(++tlp_probes_<=2){rto_elapsed_us_=0;}
+      }
     }
   }
 
@@ -521,12 +529,21 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
       if(segs_[q].end>rack_high_){break;}
 
       if(rack_xmit_us_==0||segs_[q].sent_us+grace>=rack_xmit_us_){continue;}
+      const uint64_t rlen=segs_[q].msg.sequence_length();
+      if(pace_on_ and pace_tokens_<rlen){break;}
+      if(pace_on_){pace_tokens_-=rlen;}
       ++rack_fixed;
       transmit(segs_[q].msg);
       segs_[q].sent_us=now;
       ++segs_[q].retx_cnt;
       ++total_retx_;
     }
+  }
+
+  // 被 supp 门限挡下的洞段：到复查时刻重新登记进重传队列
+  if(std_mode_&&hole_rescan_us_>0&&now_us_>=hole_rescan_us_&&hole_rescan_limit_>acked_abs_&&!segs_.empty()){
+    const uint64_t supp=max<uint64_t>(srtt_def_(100000),10000);
+    hole_rescan_us_=queue_hole_retx_(acked_abs_, hole_rescan_limit_, supp);
   }
 
   if(cwnd_init_&&not std_mode_&&window_size_>0&&rto_elapsed_us_<rto_us_){
@@ -536,6 +553,9 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
     for(size_t q=0;q<segs_.size() and rescued<2;++q){
       if(segs_[q].retx_cnt==0 or segs_[q].retx_cnt>7){continue;}
       if(segs_[q].sent_us+late>now){continue;}
+      const uint64_t rlen=segs_[q].msg.sequence_length();
+      if(pace_on_ and pace_tokens_<rlen){break;}
+      if(pace_on_){pace_tokens_-=rlen;}
       transmit(segs_[q].msg);
       segs_[q].sent_us=now;
       ++segs_[q].retx_cnt;
@@ -549,7 +569,7 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
 
       const bool fresh_rto=(acked_abs_!=last_rto_acked_);
       if(std_mode_){
-        cwnd_=max<uint64_t>(cwnd_floor(), cwnd_/2);
+        // std_mode 下 cwnd_ 由上方 pacing 块按 bw×RTprop×gain 派生，稳态不做窗口退让
         cc_loss_punish_();
       } else {
         cwnd_=max(max_payload_, fresh_rto ? cwnd_*3/4 : cwnd_/2);

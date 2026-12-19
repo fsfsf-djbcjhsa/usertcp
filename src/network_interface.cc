@@ -10,6 +10,11 @@
 
 using namespace std;
 
+namespace {
+constexpr size_t MAX_PENDING_PER_IP=256;  // 单 IP 待发队列上限，ARP 应答持续丢失时兜底
+constexpr uint64_t PENDING_TTL_MS=5000;  // 待发数据报最长等待时间
+}
+
 //! \param[in] ethernet_address 接口的以太网地址（ARP 术语中的"硬件"地址）
 //! \param[in] ip_address 接口的 IP 地址（ARP 术语中的"协议"地址）
 NetworkInterface::NetworkInterface(string_view name,
@@ -31,7 +36,8 @@ NetworkInterface::NetworkInterface(string_view name,
 void NetworkInterface::send_datagram(const InternetDatagram& dgram, const Address& next_hop)
 {
   uint32_t ip_=next_hop.ipv4_numeric();
-  if(s_time-mac_time[ip_]>=30000){arr.erase(ip_);mac_time.erase(ip_);}
+  const auto mt=mac_time.find(ip_);
+  if(mt!=mac_time.end() and s_time-mt->second>=30000){arr.erase(ip_);mac_time.erase(mt);}
 
   if(arr.count(ip_)){
     EthernetFrame frame;
@@ -42,7 +48,10 @@ void NetworkInterface::send_datagram(const InternetDatagram& dgram, const Addres
     transmit(move(frame));return;
   }
 
-  pending[ip_].push_back({s_time,dgram});
+  auto& q=pending[ip_];
+  while(!q.empty() and s_time-q.front().first>=PENDING_TTL_MS){q.pop_front();}
+  while(q.size()>=MAX_PENDING_PER_IP){q.pop_front();}
+  q.push_back({s_time,dgram});
 
   if(!t.count(ip_)||s_time-t[ip_]>= 5000){
     t[ip_]=s_time;
@@ -88,12 +97,15 @@ void NetworkInterface::recv_frame(EthernetFrame frame)
       out_.header.type=EthernetHeader::TYPE_IPv4;
       out_.header.src =ethernet_address_;
       out_.header.dst =ARP_.sender_ethernet_address;
-      for(auto&[end_time,dgram]:pending[ARP_.sender_ip_address]){
-        if(s_time-end_time>=5000){continue;}
-        out_.payload=serialize(dgram);
-        transmit(move(out_));
+      const auto pit=pending.find(ARP_.sender_ip_address);
+      if(pit!=pending.end()){
+        for(auto&[end_time,dgram]:pit->second){
+          if(s_time-end_time>=PENDING_TTL_MS){continue;}
+          out_.payload=serialize(dgram);
+          transmit(move(out_));
+        }
+        pending.erase(pit);
       }
-      pending.erase(ARP_.sender_ip_address);
     }
 
     if(ARP_.opcode==ARPMessage::OPCODE_REPLY){return;}

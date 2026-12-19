@@ -68,5 +68,28 @@ int main()
     }
     REQUIRE(fast_sum(big)==reference_sum(big));
   }
+
+  // 多次大块 add()：单次不足 32KB 的累加链会跨调用累积（旧实现多次后 32 位回绕）
+  {
+    std::string chunk(32760, '\xff');
+    InternetChecksum check;
+    for (int i=0; i<8; ++i) {
+      check.add(chunk);
+    }
+    REQUIRE(check.value()==reference_sum(std::string(chunk.size()*8, '\xff')));
+
+    std::mt19937 rng(67890);
+    std::string piece(8192, '\0');
+    InternetChecksum check2;
+    std::string joined;
+    for (int i=0; i<20; ++i) {
+      for (auto& c : piece) {
+        c=static_cast<char>(rng()&0xff);
+      }
+      check2.add(piece);
+      joined+=piece;
+    }
+    REQUIRE(check2.value()==reference_sum(joined));
+  }
   return 0;
 }

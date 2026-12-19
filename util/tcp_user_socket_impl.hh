@@ -18,8 +18,6 @@
 #define USOCK_LOG(...) do {} while (false)
 #endif
 
-static constexpr size_t TCP_TICK_MS=10;
-
 inline uint64_t timestamp_ms()
 {
   return std::chrono::steady_clock::now().time_since_epoch().count()/1000000;
@@ -282,7 +280,7 @@ void TCPUserSocket<AdaptT>::connect(const TCPConfig& c_tcp, const FdAdapterConfi
   }
 
   _tcp_loop([&] {return _tcp->sender().sequence_numbers_in_flight()==1;});
-  if (_tcp->inbound_reader().has_error()) {
+  if (_tcp->inbound_reader().has_error() or _tcp->outbound_writer().has_error()) {
     USOCK_LOG("DEBUG: usertcp error on connecting to "<<c_ad.destination.to_string()<<".\n");
   } else {
     USOCK_LOG("DEBUG: usertcp successfully connected to "<<c_ad.destination.to_string()<<".\n");

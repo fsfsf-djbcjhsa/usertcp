@@ -19,7 +19,7 @@ UserTCP 是一个使用 C++20 实现的 Linux 用户态 TCP/IP 协议栈，支�
 ### 拥塞控制与丢包恢复
 - BBR 风格拥塞控制：Startup / Drain / ProbeBW 状态机、带宽窗口采样、RTprop 估计、pacing 令牌桶、按 `bw × RTprop × gain` 派生的 cwnd
 - SACK 区间合并裁剪与洞重传队列
-- RACK-lite 丢包检测、TLP 尾包探测、自适应 RTO 退避
+- RACK-lite 丢包检测、TLP 探针（重传最老未确认段）、自适应 RTO 退避
 - Startup 首次排队丢包的临时排水策略
 
 ## 目录结构

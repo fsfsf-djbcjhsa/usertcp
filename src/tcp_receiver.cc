@@ -20,8 +20,9 @@ void TCPReceiver::receive(TCPSenderMessage message)  //abs
   const uint64_t room=reassembler_.writer().available_capacity();
   const uint64_t abs_index =
     (message.seqno+(message.SYN ? 1 : 0)).unwrap(*isn_, pushed+1)-1;  // abs转换成index，着重排除里边存在开始符号的情况
-  std::string_view payload=message.payload_view();
   const uint64_t win_end=pushed+room;
+  if(abs_index>win_end){return;}  // 起点落在窗口外的段直接丢弃，与 receive_raw 口径一致
+  std::string_view payload=message.payload_view();
   const uint64_t avail=win_end>abs_index ? win_end-abs_index : 0;
   if(payload.size()>avail){payload=payload.substr(0, static_cast<size_t>(avail));}
   reassembler_.insert(abs_index, payload, message.FIN);

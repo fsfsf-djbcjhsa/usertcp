@@ -146,10 +146,6 @@ tuple<TCPConfig, FdAdapterConfig, bool, const char*> get_config(const span<char*
 int main(int argc, char** argv)
 {
   try {
-    if (argc<=0) {
-      abort(); // argc <= 0 时不访问 argv[0]
-    }
-
     auto args=span(argv, argc);
 
     if (argc<3) {

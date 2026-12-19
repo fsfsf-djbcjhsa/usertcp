@@ -86,7 +86,7 @@ bash bench/tun_loss.sh
 
 - `bash bench/run_all.sh 3`：十档 × 三方 × 三趟共 30 行完整，原始输出在 `results-2026-12-19.log`，中位表见 `PERFORMANCE.md`。
 - 5% 丢包档主日志三趟 2.942 / 3.029 / 3.927s；追加 30 趟 2.730~7.897s（中位 2.915s，均值 3.198s，2 趟约 6.1s / 7.9s，无 9s 以上样本，30/30 `MATCH YES`、`RCS 0`，`RTOFIRES` 最大 3）；合并 33 趟中位 2.930s、最大 7.897s，原始输出在 `results-loss5-2026-12-19.log`。修复前 10 趟中 2 趟约 16s，16s 级双峰已消除，偶发 6~8s 单点长尾仍在。
-- RTT200 + 双向 5%：1MB 7 趟中位 3.717s（BBR 2026-12-16 基线 3.521s），2MB 3 趟中位 6.004s（BBR 基线 5.945s），原始输出在 `results-rtt200-loss5-2026-12-19.log`。
+- RTT200 + 双向 5%：1MB 7 趟中位 3.717s（BBR 2026-12-16 基线 3.521s，原始日志未入库），2MB 3 趟中位 6.004s（BBR 基线 5.945s，原始日志未入库），原始输出在 `results-rtt200-loss5-2026-12-19.log`。
 - 补充测试：`fairness.sh` 的 usertcp/usertcp_bbr/usertcp_cubic、`impair.sh` 的 usertcp 四种场景、64MB 长流 usertcp 已用 2026-12-19 最终代码复测，原始输出见 `results-fair-usertcp-2026-12-19.log`、`results-impair-usertcp-2026-12-19.log`、`results-long-2026-12-19.log`；CUBIC/BBR 补充对照沿用 2026-12-16 轮数据（未重跑）。
 - `bash bench/tun_loss.sh`（1MB / 20Mbit / 5ms / limit32 / 双向 5% 丢包，2026-12-19 最终代码 3 趟，见 `results-tun-2026-12-19.log`）：
   `TIME 13.100 / 15.943 / 18.292`（中位 15.943）、`RCS 0`、`SIZE 1048576`、`MATCH YES`、`SACK_LINES 99~107`、

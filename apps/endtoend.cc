@@ -6,20 +6,17 @@
 #include <poll.h>
 #include <chrono>
 #include "address.hh"
-#include "arp_message.hh"
-#include "bidirectional_stream_copy.hh"
+#include "eventloop.hh"
 #include "exception.hh"
 #include "helpers.hh"
-#include "router.hh"
-#include "tcp_user_socket_impl.hh"
-#include "tcp_over_ip.hh"
+#include "socket.hh"
+#include "tcp_peer.hh"
 
 #include <atomic>
 #include <cstdlib>
 #include <deque>
 #include <fcntl.h>
 #include <functional>
-#include <fcntl.h>
 #include <cstring>
 #include <sys/mman.h>
 #include <sys/socket.h>
@@ -32,8 +29,6 @@
 #include <sys/syscall.h>
 #include <cerrno>
 #include <iostream>
-#include <mutex>
-#include <thread>
 #include <utility>
 
 using namespace std;
@@ -46,50 +41,6 @@ static inline uint64_t timestamp_us_app()
 }
 
 static const bool g_opt_mode=getenv("TCPSTACK_OPT")!=nullptr;  // 增强模式开关
-
-// 生成随机主机 MAC 地址
-EthernetAddress random_host_ethernet_address()
-{
-  EthernetAddress addr;
-  for (auto& byte : addr) {
-    byte=random_device()();  // 随机本地以太网地址
-  }
-  addr.at(0)|=0x02;  // 末两位为 10 表示私有地址
-  addr.at(0)&=0xfe;
-
-  return addr;
-}
-
-// 生成随机路由器 MAC 地址
-EthernetAddress random_router_ethernet_address()
-{
-  EthernetAddress addr;
-  for (auto& byte : addr) {
-    byte=random_device()();  // 随机本地以太网地址
-  }
-  addr.at(0)=0x02;  // 末两位为 10 表示私有地址
-  addr.at(1)=0;
-  addr.at(2)=0;
-
-  return addr;
-}
-
-// 非阻塞读取并解析以太网帧
-optional<EthernetFrame> maybe_receive_frame(FileDescriptor& fd)
-{
-  vector<string> strs(4);
-  strs.at(0).resize(EthernetHeader::LENGTH);
-  strs.at(1).resize(IPv4Header::LENGTH);
-  strs.at(2).resize(TCPSegment::HEADER_LENGTH);
-  fd.read(strs);
-
-  EthernetFrame frame;
-  if (not parse(frame, move(strs))) {
-    return {};
-  }
-
-  return frame;
-}
 
 static constexpr size_t SLOT_BODY=64;  // 共享内存槽对齐大小
 
@@ -392,198 +343,6 @@ inline int pass_fd(bool is_sender, const char* path, int fd_to_send)
   return fd_received;
 }
 
-// 创建匿名 Unix 套接字对
-inline pair<FileDescriptor, FileDescriptor> make_socket_pair()
-{
-  array<int, 2> fds {};
-  CheckSystemCall("socketpair", ::socketpair(AF_UNIX, SOCK_DGRAM, 0, fds.data()));
-
-  for (int fd : fds) {
-    const int bufsz=8*1024*1024;
-    CheckSystemCall("setsockopt SO_RCVBUF", ::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &bufsz, sizeof(bufsz)));
-    CheckSystemCall("setsockopt SO_SNDBUF", ::setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &bufsz, sizeof(bufsz)));
-    const int fl=::fcntl(fd, F_GETFL);
-    CheckSystemCall("fcntl F_GETFL", fl);
-    CheckSystemCall("fcntl F_SETFL", ::fcntl(fd, F_SETFL, fl|O_NONBLOCK));
-  }
-  return { FileDescriptor {fds[0]}, FileDescriptor {fds[1]} };
-}
-
-struct FrameChannel
-{
-  mutex mutex_ {};
-  deque<shared_ptr<EthernetFrame>> q {};
-  atomic<bool> pending {false};
-
-  void push(EthernetFrame&& f, const function<void()>& wake)
-  {
-    {
-      lock_guard<mutex> g {mutex_};
-      q.push_back(make_shared<EthernetFrame>(move(f)));
-    }
-    if (!pending.exchange(true)) {
-      wake();
-    }
-  }
-
-  template<typename F>
-  void drain(F&& fn)
-  {
-
-    for (;;) {
-      shared_ptr<EthernetFrame> item;
-      {
-        lock_guard<mutex> g {mutex_};
-        if (q.empty()) {
-          pending=false;
-          if (q.empty()) {
-            return;
-          }
-          continue;
-        }
-        item=move(q.front());
-        q.pop_front();
-      }
-      fn(move(*item));
-    }
-  }
-};
-
-class NetworkInterfaceAdapter : public TCPOverIPv4Adapter
-{
-private:
-  struct Sender : public NetworkInterface::OutputPort
-  {
-
-    pair<FileDescriptor, FileDescriptor> sockets {make_socket_pair()};
-    FrameChannel to_router {};
-
-    void transmit(const NetworkInterface& n [[maybe_unused]], EthernetFrame&& x) override
-    {
-      to_router.push(move(x), [this] { sockets.first.write(string_view {"\x01", 1}); });
-    }
-  };
-
-  shared_ptr<Sender> sender_=make_shared<Sender>();
-  NetworkInterface interface_;
-  Address next_hop_;
-  FrameChannel to_host_ {};
-  deque<TCPMessage> outbox_ {};
-
-public:
-  NetworkInterfaceAdapter(const Address& ip_address, const Address& next_hop)  // NOLINT(*-swappable-*)
-    : interface_("network interface adapter", sender_, random_host_ethernet_address(), ip_address)
-    , next_hop_(next_hop)
-  {}
-
-  NetworkInterfaceAdapter(NetworkInterfaceAdapter&& other) noexcept
-    : sender_(move(other.sender_))
-    , interface_(move(other.interface_))
-    , next_hop_(move(other.next_hop_))
-    , to_host_ {}
-    , outbox_(move(other.outbox_))
-  {}
-  NetworkInterfaceAdapter(const NetworkInterfaceAdapter&)=delete;
-  NetworkInterfaceAdapter& operator=(const NetworkInterfaceAdapter&)=delete;
-  NetworkInterfaceAdapter& operator=(NetworkInterfaceAdapter&&)=delete;
-
-  optional<TCPMessage> read()
-  {
-    for (;;) {
-      string token(1, '\0');
-      sender_->sockets.first.read(token);
-      if (token.empty()) {
-        break;
-      }
-    }
-
-    to_host_.drain([&](EthernetFrame&& f) {
-      interface_.recv_frame(move(f));
-      while (!interface_.datagrams_received().empty()) {
-        auto msg_opt=unwrap_tcp_in_ip(move(interface_.datagrams_received().front()));
-        if (msg_opt) {
-          outbox_.push_back(move(*msg_opt));
-        }
-        interface_.datagrams_received().pop();
-      }
-    });
-    if (outbox_.empty()) {
-      return {};
-    }
-    TCPMessage msg=move(outbox_.front());
-    outbox_.pop_front();
-
-    if (!outbox_.empty()) {
-      sender_->sockets.second.write(string_view {"\x01", 1});
-    }
-    return msg;
-  }
-  void write(const TCPMessage& msg)
-  {
-    auto dgram=wrap_tcp_in_ip(msg);
-    interface_.send_datagram(dgram, next_hop_);
-  }
-  void tick(const size_t ms_since_last_tick) {interface_.tick(ms_since_last_tick);}
-  NetworkInterface& interface() {return interface_;}
-
-  FileDescriptor& fd() {return sender_->sockets.first;}
-  FileDescriptor& frame_fd() {return sender_->sockets.second;}
-
-  FrameChannel& channel_to_router() {return sender_->to_router;}
-  void push_frame_to_host(EthernetFrame&& f)
-  {
-    to_host_.push(move(f), [this] { sender_->sockets.second.write(string_view {"\x01", 1}); });
-  }
-};
-
-class TCPSocketEndToEnd : public TCPUserSocket<NetworkInterfaceAdapter>
-{
-  Address local_address_;
-
-public:
-  TCPSocketEndToEnd(const Address& ip_address, const Address& next_hop)
-    : TCPUserSocket<NetworkInterfaceAdapter>(NetworkInterfaceAdapter(ip_address, next_hop))
-    , local_address_(ip_address)
-  {}
-
-  void connect(const Address& address)
-  {
-    FdAdapterConfig multiplexer_config;
-
-    local_address_=Address {local_address_.ip(), static_cast<uint16_t>(random_device()())};
-    cerr<<"DEBUG: Connecting from "<<local_address_.to_string()<<"...\n";
-    multiplexer_config.source=local_address_;
-    multiplexer_config.destination=address;
-
-    TCPConfig tcp_config {};
-    tcp_config.window_shift=g_opt_mode?8:7;
-    tcp_config.rt_timeout=200;
-    tcp_config.recv_capacity=tcp_config.send_capacity=16777216;
-    TCPUserSocket<NetworkInterfaceAdapter>::connect(tcp_config, multiplexer_config);
-  }
-
-  void bind(const Address& address)
-  {
-    if (address.ip()!=local_address_.ip()) {
-      throw runtime_error("Cannot bind to "+address.to_string());
-    }
-    local_address_=Address {local_address_.ip(), address.port()};
-  }
-
-  void listen_and_accept()
-  {
-    FdAdapterConfig multiplexer_config;
-    multiplexer_config.source=local_address_;
-    TCPConfig tcp_config {};
-    tcp_config.window_shift=g_opt_mode?8:7;
-    tcp_config.rt_timeout=200;
-    tcp_config.recv_capacity=tcp_config.send_capacity=16777216;
-    TCPUserSocket<NetworkInterfaceAdapter>::listen_and_accept(tcp_config, multiplexer_config);
-  }
-
-  NetworkInterfaceAdapter& adapter() {return _datagram_adapter;}
-};
-
 // 运行网络端到端收发主循环
 void program_body_net(bool is_client, const string& peer_host, const string& peer_port, bool debug)
 {
@@ -591,6 +350,7 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
   static constexpr uint32_t MSS=1460;
   const uint16_t peer_port_num=static_cast<uint16_t>(atoi(peer_port.c_str()));
   const uint16_t my_port=is_client ? 4385 : peer_port_num;
+  const uint16_t hdr_dst_port=is_client ? peer_port_num : static_cast<uint16_t>(4385);
 
   const int fd=::socket(AF_INET, SOCK_DGRAM, 0);
   if (fd<0) {
@@ -764,8 +524,8 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
     uint8_t* hdrp=seg_tmp+2;
     hdrp[0]=uint8_t(my_port>>8);
     hdrp[1]=uint8_t(my_port);
-    hdrp[2]=uint8_t(peer_port_num>>8);
-    hdrp[3]=uint8_t(peer_port_num);
+    hdrp[2]=uint8_t(hdr_dst_port>>8);
+    hdrp[3]=uint8_t(hdr_dst_port);
     hdrp[4]=uint8_t(seq_raw>>24);
     hdrp[5]=uint8_t(seq_raw>>16);
     hdrp[6]=uint8_t(seq_raw>>8);
@@ -847,6 +607,11 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
         rmh[k].msg_hdr.msg_namelen=sizeof(froms[k]);
       }
       const int nr=::recvmmsg(fd, rmh, RB, MSG_DONTWAIT, nullptr);
+      if (nr<=0 and tx_pending.empty() and tx_segs==0) {
+        // 空闲时阻塞等包最多 1ms，避免 MSG_DONTWAIT 空转吃满一核
+        pollfd pfd {fd, POLLIN, 0};
+        ::poll(&pfd, 1, 1);
+      }
       for (int k=0; k<nr; ++k) {
         const ssize_t dgram_len=ssize_t(rmh[k].msg_len);
         if (dgram_len<=0) {
@@ -889,6 +654,10 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
       while (outbound.available_capacity()>0) {
         static thread_local string read_buf;
 
+        pollfd pfd {input.fd_num(), POLLIN, 0};
+        if (::poll(&pfd, 1, 0)<=0) {
+          break;
+        }
         const size_t seg_len=tcp.max_payload();
         const size_t nread=input.read_into(read_buf, min<uint64_t>(seg_len, outbound.available_capacity()));
         if (nread==0) {
@@ -1095,7 +864,6 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
           |(uint32_t(uint8_t(q[2]))<<8)|uint8_t(q[3]);
   };
 
-  uint64_t last_rx_ms=timestamp_ms();
   bool stdout_failed=false;  // stdout 写失败（慢消费者/管道断开）时收尾退出
   const auto flush_peer=[&]()->bool {
     bool got_any=false;
@@ -1157,9 +925,6 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
         }
       }
     });
-    if (got_any) {
-      last_rx_ms=timestamp_ms();
-    }
     return got_any;
   };
 
@@ -1346,6 +1111,8 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
   uint64_t n_iter=0, acc_wait=0, acc_work=0, acc_push=0, acc_flush=0;
   const uint64_t loop_t0=timing ? nsec() : 0;
   auto base_time=timestamp_us_app();
+  int miss=0;
+  uint64_t idle_since=0;
   while (not done) {
     feed_stdin();
     if (stdout_failed) {
@@ -1385,8 +1152,6 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
         const char* e=getenv("TCPSTACK_SPIN_US");
         return (e ? (uint64_t)atoll(e) : 50ULL)*1000ULL;
       }();
-      static int miss=0;
-      static uint64_t idle_since=0;
       if (got_frames) {
         idle_since=0;
         miss=0;
@@ -1420,9 +1185,8 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
       if (inbound.is_finished() and inbound.bytes_buffered()==0) {
         done=true;
       }
-    } else if (tcp.sender().fin_sent() and (tcp.sender().sequence_numbers_in_flight()==0
-                                              or timestamp_ms()-last_rx_ms>50)) {
-
+    } else if (tcp.sender().fin_sent() and tcp.sender().sequence_numbers_in_flight()==0) {
+      // 必须等所有已发序号（含 FIN）被 ACK，不能按空闲超时提前退出，否则慢消费者会丢尾段
       done=true;
     }
     if (not tcp.active()) {
@@ -1471,10 +1235,6 @@ void print_usage(const string& argv0)
 int main(int argc, char* argv[])
 {
   try {
-    if (argc<=0) {
-      abort();
-    }
-
     auto args=span(argv, argc);
 
     if (argc!=4 and argc!=5) {

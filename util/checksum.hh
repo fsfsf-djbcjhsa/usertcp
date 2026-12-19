@@ -53,6 +53,10 @@ public:
         }
       }
       sum_+=acc0+acc1+acc2+acc3;
+      // 每次 add() 结束时也折回一次，避免多次大块 add() 跨调用把 sum_ 累到 32 位溢出
+      while (sum_>0xffff) {
+        sum_=(sum_>>16)+static_cast<uint16_t>(sum_);
+      }
     }
 
     // 每 8 字节块最多累加 4*0xFFFF，2^32 内可容纳约 16k 块；超长输入需折叠防溢出

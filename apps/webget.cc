@@ -32,10 +32,6 @@ void get_URL(const string& host, const string& path)
 int main(int argc, char* argv[])
 {
   try {
-    if (argc<=0) {
-      abort();  // 严谨起见：argc <= 0 时不要访问 argv[0]
-    }
-
     auto args=span(argv, argc);
 
     // 本程序接收两个命令行参数：主机名（hostname）和 URL 的路径（path）部分

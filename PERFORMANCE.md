@@ -51,7 +51,7 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 1. **领先的档位**：64KB@4M（0.489s，快约 14%~15%）、100Mbps 两档（1MB 0.798s 快 14%~17%；10MB 1.614s 快 7%~9%）。
 2. **丢包档**：1% 丢包 2.855s（BBR 2.623s，落后 8.8%；CUBIC 3.189s）；5% 丢包主表中位 3.029s（BBR 2.797s，落后 8.3%；CUBIC 14.505s），追加 30 趟与主日志合并 33 趟中位 2.930s，16s 级双峰长尾已消除，仍有 2/30 约 6.1s / 7.9s 的偶发单点长尾。
 3. **长 RTT 无损档**：1MB RTT200 3.682s（三趟 3.682 / 3.737 / 3.544s；CUBIC 3.207s，+14.8%；BBR 3.242s，+13.6%）；2MB RTT200 5.975s（三趟 5.835 / 5.975 / 6.306s；CUBIC 5.396s，+10.7%；BBR 5.436s，+9.9%）。较 2026-12-18 的 3.465s / 5.684s 分别慢 6.3% / 5.1%，是额度按满窗实时重算后的取舍，详见「已知取舍与未解」。
-4. **长 RTT + 高丢包组合（2026-12-19 复测 usertcp，内核对照沿用 2026-12-16）**：RTT200 + 双向 5% 下，1MB 7 趟为 5.783 / 3.550 / 3.729 / 3.717 / 4.070 / 3.679 / 3.690s（中位 3.717s，BBR 3.521s，+5.6%；2026-12-16 usertcp 中位 3.671s）；2MB 3 趟 5.972 / 6.122 / 6.004s（中位 6.004s，BBR 5.945s，+1.0%；2026-12-16 usertcp 中位 6.338s）。原始输出见 `bench/results-rtt200-loss5-2026-12-19.log`。
+4. **长 RTT + 高丢包组合（2026-12-19 复测 usertcp，内核对照沿用 2026-12-16）**：RTT200 + 双向 5% 下，1MB 7 趟为 5.783 / 3.550 / 3.729 / 3.717 / 4.070 / 3.679 / 3.690s（中位 3.717s，BBR 3.521s，+5.6%；2026-12-16 usertcp 中位 3.671s）；2MB 3 趟 5.972 / 6.122 / 6.004s（中位 6.004s，BBR 5.945s，+1.0%；2026-12-16 usertcp 中位 6.338s）。原始输出见 `bench/results-rtt200-loss5-2026-12-19.log`；其中 2026-12-16 的 usertcp（3.671s / 6.338s）与 BBR（3.521s / 5.945s）基线原始日志未入库，仅见于本文与 `bench/README.md`。
 5. **其余档位**：1MB@4M 2.742s（落后 CUBIC 4.5%），1MB@1M 9.462s（落后 4.2%），10MB@4M 22.973s（落后 CUBIC 2.9%、BBR 0.3%）。
 
 ## 真实 tun 路径验证（非 UDP 隧道）
@@ -113,8 +113,8 @@ usertcp 侧原始输出见 `bench/results-impair-usertcp-2026-12-19.log`、`benc
 ## 构建与验证
 
 - 构建：`cmake -S . -B build && cmake --build build -j4`；静态优化二进制目标 `endtoend_optimized`。
-- 测试：`ctest --test-dir build --output-on-failure`，覆盖 ByteStream、Wrap32、Reassembler（含超长 skip）、InternetChecksum（分段/1MB 输入）、TCPPeer 内存回环（含丢包重传）、零窗口 persist 与 persist 探针不退避、虚拟时钟 RTT 采样（`tcp_virtual_clock`，验证真实 sleep 不进入发送端时钟）。
-- 2026-12-19 验证：默认构建、debug 构建、ASan+UBSan 构建均构建成功且 warning 0，三套 CTest 各 9/9 通过；另在 74 个测试可执行文件上直接运行 74/74 通过（`off-build` 的 ctest 未注册测试，需直接运行 `off-build/tests` 下可执行文件）。
+- 测试：`ctest --test-dir build --output-on-failure`，覆盖 ByteStream、Wrap32、Reassembler（含超长 skip）、InternetChecksum（分段/1MB/多次大块输入）、TCPPeer 内存回环（含丢包重传）、零窗口 persist 与 persist 探针不退避、虚拟时钟 RTT 采样（`tcp_virtual_clock`，验证真实 sleep 不进入发送端时钟）。
+- 2026-12-19 验证：Debug 构建与 ASan+UBSan 构建均构建成功且 warning 0，两套 CTest 各 9/9 通过（仓库共注册 9 个测试）。
 - 验证：端到端文件传输均做全量 MD5 校验；benchmark 脚本与结果见 `bench/`。
 
 ## 主要开关
@@ -131,7 +131,7 @@ usertcp 侧原始输出见 `bench/results-impair-usertcp-2026-12-19.log`、`benc
 | TCPSTACK_WIN / WSHIFT / RCAP | — | 接收缓冲容量、窗口缩放、接收容量上限 |
 | TCPSTACK_DROP_PCT / DROP_SALT | 0 | 发送端本地模拟丢包（百分比 / 哈希盐） |
 | TCPSTACK_DIRECT_OUT / CLIENT_SKIP | 关 | 零拷贝直写 stdout / 客户端丢弃入站载荷 |
-| TCPSTACK_PACE / PACE_CAP / CWND_FLOOR / RETX_CAP / NO_BDP / BIGIW / EWMA | 关 | 调优与实验开关（pacing、窗口下限、重传上限、初始窗口、RTT 估计） |
+| TCPSTACK_PACE / PACE_CAP / RETX_CAP / BIGIW / EWMA | 关 | 调优与实验开关（pacing、令牌上限、重传上限、初始窗口、RTT 估计） |
 | TCPSTACK_TIMING / BUSY / SPIN_US | 关 / — / 50 | 各阶段耗时打点、忙轮询、空闲自旋微秒 |
 
 ## 复现

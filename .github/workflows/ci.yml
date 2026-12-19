@@ -43,7 +43,9 @@ jobs:
       - name: End-to-end smoke (shared memory, 256KB)
         run: |
           head -c 262144 /dev/urandom > /tmp/in.bin
-          ./build-san/apps/endtoend server 127.0.0.1 4384 < /tmp/in.bin > /dev/null &
+          timeout 100 ./build-san/apps/endtoend server 127.0.0.1 4384 < /tmp/in.bin > /dev/null &
+          srv=$!
           sleep 1
           timeout 60 ./build-san/apps/endtoend client 127.0.0.2 4384 < /dev/null > /tmp/got.bin
           cmp /tmp/in.bin /tmp/got.bin
+          wait "$srv"

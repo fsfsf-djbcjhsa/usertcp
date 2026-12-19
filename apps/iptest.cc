@@ -40,10 +40,6 @@ void program_body(const string& dev)
 int main(int argc __attribute((unused)), char* argv[] __attribute((unused)))
 {
   try {
-    if (argc<=0) {
-      abort(); // argc <= 0 时不访问 argv[0]
-    }
-
     auto args=span(argv, argc);
 
     if (argc!=2) {

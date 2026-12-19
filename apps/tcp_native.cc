@@ -16,10 +16,6 @@ void show_usage(const char* argv0)
 int main(int argc, char** argv)
 {
   try {
-    if (argc<=0) {
-      abort(); // argc <= 0 时不访问 argv[0]
-    }
-
     auto args=span(argv, argc);
 
     bool server_mode=false;
