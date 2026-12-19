@@ -38,6 +38,13 @@
 
 using namespace std;
 
+// 端到端主循环使用的微秒单调时钟（仅作 TCP 虚拟时钟的推进基准）
+static inline uint64_t timestamp_us_app()
+{
+  return std::chrono::duration_cast<std::chrono::microseconds>(
+           std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 static const bool g_opt_mode=getenv("TCPSTACK_OPT")!=nullptr;  // 增强模式开关
 
 // 生成随机主机 MAC 地址
@@ -658,6 +665,7 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
   bool have_peer_sockaddr=is_client;
 
   alignas(64) static uint8_t tx_buffer[64*1024];
+  alignas(64) static uint8_t seg_tmp[64*1024];
   size_t tx_bytes=0;
   int tx_segs=0;
   const int batch=[] {
@@ -694,6 +702,29 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
     return true;
   };
 
+  // EAGAIN 时暂存待发段，主循环每轮重试，避免丢弃新生成的段
+  std::deque<std::vector<uint8_t>> tx_pending;
+  const auto drain_tx=[&]() -> bool {
+    while (not tx_pending.empty()) {
+      const std::vector<uint8_t>& front=tx_pending.front();
+      if (tx_bytes>0 && tx_bytes+front.size()>dgram_max) {
+        if (not flush_tx()) {
+          return false;
+        }
+      }
+      memcpy(tx_buffer+tx_bytes, front.data(), front.size());
+      tx_bytes+=front.size();
+      ++tx_segs;
+      tx_pending.pop_front();
+      if (tx_segs>=batch) {
+        if (not flush_tx()) {
+          return false;
+        }
+      }
+    }
+    return flush_tx();
+  };
+
   const uint64_t drop_pct=[] {
     const char* e=getenv("TCPSTACK_DROP_PCT");
     return e ? strtoull(e, nullptr, 10) : 0ULL;
@@ -724,14 +755,12 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
 
     const auto body=msg.sender.get().payload_view();
     const size_t seg_bytes=52+body.size();
-    if (2+seg_bytes>sizeof(tx_buffer)) {
+    const size_t seg_total=2+seg_bytes;
+    if (seg_total>sizeof(tx_buffer)) {
       fprintf(stderr, "segment too large for tx buffer: %zu\n", seg_bytes);
       return;
     }
-    if (tx_bytes+2+seg_bytes+2>dgram_max) {
-      if(not flush_tx()){++tx_blocked;return;}
-    }
-    uint8_t* hdrp=tx_buffer+tx_bytes+2;
+    uint8_t* hdrp=seg_tmp+2;
     hdrp[0]=uint8_t(my_port>>8);
     hdrp[1]=uint8_t(my_port);
     hdrp[2]=uint8_t(peer_port_num>>8);
@@ -776,9 +805,17 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
       memcpy(hdrp+52, body.data(), body.size());
     }
     // 帧长按网络字节序写入，避免依赖主机字节序
-    tx_buffer[tx_bytes]=uint8_t(uint16_t(seg_bytes)>>8);
-    tx_buffer[tx_bytes+1]=uint8_t(uint16_t(seg_bytes));
-    tx_bytes+=2+seg_bytes;
+    seg_tmp[0]=uint8_t(uint16_t(seg_bytes)>>8);
+    seg_tmp[1]=uint8_t(uint16_t(seg_bytes));
+    // 先排空积压；若仍写不出去（EAGAIN），新段入队而不是丢弃
+    if ((not tx_pending.empty() && not drain_tx())
+        or (tx_bytes>0 && tx_bytes+seg_total>dgram_max && not flush_tx())) {
+      tx_pending.emplace_back(seg_tmp, seg_tmp+seg_total);
+      ++tx_blocked;
+      return;
+    }
+    memcpy(tx_buffer+tx_bytes, seg_tmp, seg_total);
+    tx_bytes+=seg_total;
     if (++tx_segs>=batch) {
       flush_tx();
     }
@@ -787,10 +824,10 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
 
   if (is_client) {
     tcp.push(tx_cb);
-    flush_tx();
+    drain_tx();
   }
 
-  uint64_t last_tick_ms=timestamp_ms();
+  uint64_t last_tick_us=timestamp_us_app();
   bool done=false;
 
   while (not done) {
@@ -875,22 +912,23 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
       }
     }
 
-    const uint64_t now=timestamp_ms();
+    const uint64_t now=timestamp_us_app();
     if (is_client or have_peer_sockaddr) {
       tcp.push(tx_cb);
 
-      if (now-last_tick_ms>=1) {
-        tcp.tick(now-last_tick_ms, tx_cb);
+      // 限制 tick 推进频率，避免忙等主循环逐微秒推进虚拟时钟的开销
+      if (now-last_tick_us>=200) {
+        tcp.tick_us(now-last_tick_us, tx_cb);
         if (tcp.rto_fired()) {
           fprintf(stderr, "RTOFIRE\n");  // 供 bench 脚本统计 RTO 次数
           if(g_opt_mode){tcp.retx_all(tx_cb);}
           tcp.clear_rto_fired();
         }
-        last_tick_ms=now;
+        last_tick_us=now;
       }
-      flush_tx();
+      drain_tx();
     } else {
-      last_tick_ms=now;
+      last_tick_us=now;
 
     }
 
@@ -906,7 +944,7 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
   if (is_client) {
     outbound.close();
     tcp.push(tx_cb);
-    flush_tx();
+    drain_tx();
   }
 
   if (getenv("TCPSTACK_NET_STATS")) {
@@ -1146,7 +1184,9 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
     if (conn_id>=0) {
       snprintf(zc_path, sizeof(zc_path), "/tmp/usertcp_zc_%s_%d", bounce_port.c_str(), conn_id);
     } else {
-      snprintf(zc_path, sizeof(zc_path), "/tmp/usertcp_zc_%s", bounce_port.c_str());
+      // 非并发 shm 模式的 UDP 弹跳端口对固定为 4384（服务端）/4385（客户端），
+      // 两端必须导出同一个路径，不能用各自的 bounce_port 作为键
+      snprintf(zc_path, sizeof(zc_path), "/tmp/usertcp_zc_4384");
     }
     if (not is_client) {
       shm.area->zc_flag.store(src ? 1 : 2, std::memory_order_release);
@@ -1299,7 +1339,7 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
   const auto nsec=[] {return uint64_t(std::chrono::steady_clock::now().time_since_epoch().count());};
   uint64_t n_iter=0, acc_wait=0, acc_work=0, acc_push=0, acc_flush=0;
   const uint64_t loop_t0=timing ? nsec() : 0;
-  auto base_time=timestamp_ms();
+  auto base_time=timestamp_us_app();
   while (not done) {
     feed_stdin();
     if (stdout_failed) {
@@ -1317,10 +1357,12 @@ void program_body(bool is_client, const string& bounce_host, const string& bounc
       acc_wait+=nsec()-t0;
       ++n_iter;
     }
-    const auto next_time=timestamp_ms();
-    const auto elapsed=next_time-base_time;
-    base_time=next_time;
-    tcp.tick(elapsed, transmit_tx);
+    const auto next_time=timestamp_us_app();
+    const auto elapsed=next_time>base_time ? next_time-base_time : 0;
+    if (elapsed>=200) {
+      base_time=next_time;
+      tcp.tick_us(elapsed, transmit_tx);
+    }
     const uint64_t t1=timing ? nsec() : 0;
     if (not is_client and tcp.has_ackno()) {
       tcp.push(transmit_tx);

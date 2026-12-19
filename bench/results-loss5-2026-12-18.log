@@ -1,0 +1,63 @@
+== run 1 ==
+TIME 2.888
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=219 srtt_cnt=101 srtt=118131 rtt_min=103452 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 2
+QDISC_NS1_VETH1  Sent 1174346 bytes 771 pkt (dropped 188, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 71666 bytes 742 pkt (dropped 33, overlimits 0 requeues 0) 
+== run 2 ==
+TIME 3.846
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=212 srtt_cnt=136 srtt=104124 rtt_min=102651 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1187019 bytes 824 pkt (dropped 171, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 74712 bytes 771 pkt (dropped 48, overlimits 0 requeues 0) 
+== run 3 ==
+TIME 4.868
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=254 srtt_cnt=208 srtt=112574 rtt_min=100597 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1213413 bytes 808 pkt (dropped 202, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 73262 bytes 758 pkt (dropped 52, overlimits 0 requeues 0) 
+== run 4 ==
+TIME 3.198
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=173 srtt_cnt=161 srtt=104177 rtt_min=103181 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1183423 bytes 787 pkt (dropped 131, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 73500 bytes 761 pkt (dropped 28, overlimits 0 requeues 0) 
+== run 5 ==
+TIME 3.698
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=181 srtt_cnt=89 srtt=103470 rtt_min=103201 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1167909 bytes 760 pkt (dropped 155, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 69162 bytes 721 pkt (dropped 43, overlimits 0 requeues 0) 
+== run 6 ==
+TIME 3.732
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=225 srtt_cnt=188 srtt=103765 rtt_min=102798 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1184292 bytes 799 pkt (dropped 185, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 72588 bytes 755 pkt (dropped 45, overlimits 0 requeues 0) 
+== run 7 ==
+TIME 4.004
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=192 srtt_cnt=127 srtt=111734 rtt_min=103075 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 2
+QDISC_NS1_VETH1  Sent 1182506 bytes 799 pkt (dropped 151, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 73112 bytes 757 pkt (dropped 42, overlimits 0 requeues 0) 

@@ -1,0 +1,27 @@
+== 64m run 1 ==
+TIME 6.445
+RCS 0
+SIZE 67108864
+MATCH YES
+S STATS total=0 srtt_cnt=46067 srtt=106723 rtt_min=99890 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 71533809 bytes 46080 pkt (dropped 0, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 4421464 bytes 46028 pkt (dropped 0, overlimits 0 requeues 0) 
+== 64m run 2 ==
+TIME 6.448
+RCS 0
+SIZE 67108864
+MATCH YES
+S STATS total=0 srtt_cnt=46036 srtt=106739 rtt_min=99894 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 71530833 bytes 46049 pkt (dropped 0, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 4417648 bytes 45977 pkt (dropped 0, overlimits 0 requeues 0) 
+== 64m run 3 ==
+TIME 6.450
+RCS 0
+SIZE 67108864
+MATCH YES
+S STATS total=0 srtt_cnt=46043 srtt=109240 rtt_min=99940 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 71531505 bytes 46056 pkt (dropped 0, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 4418656 bytes 45992 pkt (dropped 0, overlimits 0 requeues 0) 

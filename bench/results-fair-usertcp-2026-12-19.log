@@ -1,0 +1,54 @@
+== usertcp run 1 ==
+FAIR mode=usertcp loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.381
+FLOW port=4384 kind=usertcp rc=0 time=5.331 size=1048576 match=YES
+FLOW port=4385 kind=usertcp rc=0 time=4.023 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2292453 bytes 1523 pkt (dropped 126, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 146656 bytes 1528 pkt (dropped 0, overlimits 0 requeues 0) 
+== usertcp run 2 ==
+FAIR mode=usertcp loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.311
+FLOW port=4384 kind=usertcp rc=0 time=4.048 size=1048576 match=YES
+FLOW port=4385 kind=usertcp rc=0 time=5.261 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2301451 bytes 1547 pkt (dropped 132, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 149304 bytes 1551 pkt (dropped 0, overlimits 0 requeues 0) 
+== usertcp run 3 ==
+FAIR mode=usertcp loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.145
+FLOW port=4384 kind=usertcp rc=0 time=4.292 size=1048576 match=YES
+FLOW port=4385 kind=usertcp rc=0 time=5.096 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2294933 bytes 1524 pkt (dropped 113, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 146586 bytes 1527 pkt (dropped 0, overlimits 0 requeues 0) 
+== usertcp_bbr run 1 ==
+FAIR mode=usertcp_bbr loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=6.822
+FLOW port=4384 kind=usertcp rc=0 time=6.772 size=1048576 match=YES
+FLOW port=4385 kind=bbr rc=0 time=3.319 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2286290 bytes 1486 pkt (dropped 339, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 99426 bytes 1149 pkt (dropped 0, overlimits 0 requeues 0) 
+== usertcp_bbr run 2 ==
+FAIR mode=usertcp_bbr loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=6.544
+FLOW port=4384 kind=usertcp rc=0 time=6.494 size=1048576 match=YES
+FLOW port=4385 kind=bbr rc=0 time=3.445 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2290531 bytes 1495 pkt (dropped 265, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 99996 bytes 1154 pkt (dropped 0, overlimits 0 requeues 0) 
+== usertcp_bbr run 3 ==
+FAIR mode=usertcp_bbr loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=8.697
+FLOW port=4384 kind=usertcp rc=0 time=8.647 size=1048576 match=YES
+FLOW port=4385 kind=bbr rc=0 time=3.185 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2276906 bytes 1480 pkt (dropped 406, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 98358 bytes 1136 pkt (dropped 0, overlimits 0 requeues 0) 
+== usertcp_cubic run 1 ==
+FAIR mode=usertcp_cubic loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=6.844
+FLOW port=4384 kind=usertcp rc=0 time=3.205 size=1048576 match=YES
+FLOW port=4385 kind=cubic rc=0 time=6.841 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2273715 bytes 1481 pkt (dropped 119, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 100998 bytes 1176 pkt (dropped 0, overlimits 0 requeues 0) 
+== usertcp_cubic run 2 ==
+FAIR mode=usertcp_cubic loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=5.802
+FLOW port=4384 kind=usertcp rc=0 time=3.481 size=1048576 match=YES
+FLOW port=4385 kind=cubic rc=0 time=5.799 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2289634 bytes 1494 pkt (dropped 125, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 103322 bytes 1197 pkt (dropped 0, overlimits 0 requeues 0) 
+== usertcp_cubic run 3 ==
+FAIR mode=usertcp_cubic loss=0 rate=4mbit qlimit=32 delay=50ms file=1m.bin TOTAL=6.321
+FLOW port=4384 kind=usertcp rc=0 time=3.218 size=1048576 match=YES
+FLOW port=4385 kind=cubic rc=0 time=6.317 size=1048576 match=YES
+QDISC_NS1_VETH1  Sent 2275868 bytes 1481 pkt (dropped 118, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 100080 bytes 1163 pkt (dropped 0, overlimits 0 requeues 0) 

@@ -4,20 +4,12 @@
 #include "tcp_config.hh"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <deque>
 
 // TCP 发送端
 using namespace std;
-
-// 单调时钟（us）
-static inline uint64_t timestamp_us()
-{
-  return std::chrono::duration_cast<std::chrono::microseconds>(
-           std::chrono::steady_clock::now().time_since_epoch()).count();
-}
 
 // 返回在途未确认字节数
 uint64_t TCPSender::sequence_numbers_in_flight() const
@@ -43,8 +35,6 @@ void TCPSender::set_std_mode(bool v)
     cwnd_init_=true;
     {const char* rc=getenv("TCPSTACK_RETX_CAP");retx_cap_= rc? strtoull(rc,nullptr,10) : 0;}
     send_quota_=0;
-    send_quota_limit_=0;
-    send_quota_ready_=false;
     pace_tokens_=cwnd_;
   }
 }
@@ -54,27 +44,29 @@ void TCPSender::push(const TransmitFunction& transmit)
 {
   const uint64_t cap=window_size_==0 ? 1 : window_size_;
   if(cwnd_init_){
+    // 按窗口与未确认字节实时重算发送额度：待重传段视为已丢失、不计入在途，
+    // 避免 cwnd 收缩或重传后额度只减不补、窗口与重传被卡死
     const uint64_t quota_limit=min(cwnd_,cap);
-    if(!send_quota_ready_){
-      send_quota_=quota_limit;
-      send_quota_limit_=quota_limit;
-      send_quota_ready_=true;
-    } else {
-      if(quota_limit>send_quota_limit_){send_quota_+=quota_limit-send_quota_limit_;}
-      else if(quota_limit<send_quota_limit_){
-        const uint64_t d=send_quota_limit_-quota_limit;
-        send_quota_=send_quota_>d ? send_quota_-d : 0;
-      }
-      send_quota_limit_=quota_limit;
-      if(send_quota_>quota_limit){send_quota_=quota_limit;}
+    uint64_t sacked=0;
+    for(const auto& [lo, hi] : deliv_sacked_){
+      const uint64_t a=lo>acked_abs_?lo:acked_abs_;
+      const uint64_t b=hi<next_abs_?hi:next_abs_;
+      if(b>a){sacked+=b-a;}
     }
+    const uint64_t inflight=next_abs_>acked_abs_?next_abs_-acked_abs_:0;
+    const uint64_t unsacked=inflight>sacked?inflight-sacked:0;
+    uint64_t pending=0;
+    for(const auto& e : retx_q_){
+      const size_t qi=find_seg_by_start(e.seg_start);
+      if(qi<segs_.size()){pending+=segs_[qi].msg.sequence_length();}
+    }
+    const uint64_t eff_inflight=unsacked>pending?unsacked-pending:0;
+    send_quota_=quota_limit>eff_inflight?quota_limit-eff_inflight:0;
   } else {
     // 非标准模式（TUN 直通路径）：额度直接按「对端通告窗口 − 在途」推导，
     // 与旧引擎 send_win 口径一致，避免窗口重开时额度重复累积导致超窗发送
     const uint64_t inflight=next_abs_>acked_abs_ ? next_abs_-acked_abs_ : 0;
     send_quota_=cap>inflight ? cap-inflight : 0;
-    send_quota_limit_=cap;
-    send_quota_ready_=true;
   }
   uint64_t& quota=send_quota_;
 
@@ -88,7 +80,7 @@ void TCPSender::push(const TransmitFunction& transmit)
     if(rlen>quota){break;}
     if(pace_on_ && pace_tokens_<rlen){break;}
     transmit(rm);
-    segs_[q].sent_us=timestamp_us();
+    segs_[q].sent_us=now_us_;
     ++segs_[q].retx_cnt;++total_retx_;
     quota-=rlen;
     if(pace_on_){pace_tokens_=pace_tokens_>rlen?pace_tokens_-rlen:0;}
@@ -136,7 +128,7 @@ void TCPSender::push(const TransmitFunction& transmit)
     SegEntry entry;
     entry.end=next_abs_;
     entry.msg=std::move(msg);
-    entry.sent_us=timestamp_us();
+    entry.sent_us=now_us_;
     entry.deliv=delivered_abs_;
     segs_.push_back(std::move(entry));
     if(!rto_running_){rto_running_=true;rto_elapsed_us_=0;}
@@ -172,7 +164,7 @@ TCPSenderMessage TCPSender::make_empty_message() const
 void TCPSender::receive(const TCPReceiverMessage& msg, const TransmitFunction& transmit)
 {
   window_size_=(uint64_t)msg.window_size << window_shift;
-  const uint64_t rate_now_us=timestamp_us();
+  const uint64_t rate_now_us=now_us_;
   if(msg.RST){writer().set_error();}  // 对端报RST -> 本端流置错
   if(!msg.ackno.has_value()){return;}
   const uint64_t new_acked=msg.ackno.value().unwrap(isn_,next_abs_);
@@ -228,7 +220,7 @@ void TCPSender::handle_ack(uint64_t new_acked, const TCPReceiverMessage& msg, ui
 
   int hi=(int)(partition_point(segs_.begin(),segs_.end(),[&](const SegEntry& e){return e.end<=acked_abs_;})-segs_.begin());
   {
-    const uint64_t now=timestamp_us();
+    const uint64_t now=now_us_;
     for(int k=0; k<hi; ++k){
       if(segs_[k].retx_cnt){continue;}  // 重传段按 Karn 排除
       const uint64_t rtt=now-segs_[k].sent_us;
@@ -296,7 +288,6 @@ void TCPSender::handle_sack(const TCPReceiverMessage& msg, uint64_t new_acked, u
   }
   const uint64_t deliv_new=ack_delta+sack_delta;
   delivered_abs_+=deliv_new;
-  if(send_quota_ready_ && deliv_new>0){send_quota_+=deliv_new;}
   if(!msg.sack_.empty()){
     uint64_t rack_right_us=0;
     {
@@ -359,11 +350,11 @@ void TCPSender::handle_sack(const TCPReceiverMessage& msg, uint64_t new_acked, u
         if(segs_[q].end<=new_acked){continue;}
         if(std_mode_){
           if(retx_q_has(seg_begin) || (retx_cap_ && segs_[q].retx_cnt>=retx_cap_)){continue;}
-          if(segs_[q].sent_us && timestamp_us()-segs_[q].sent_us<supp){continue;}
+          if(segs_[q].sent_us && now_us_-segs_[q].sent_us<supp){continue;}
           retx_q_push(seg_begin);
         } else {
           transmit(segs_[q].msg);
-          segs_[q].sent_us=timestamp_us();
+          segs_[q].sent_us=now_us_;
           ++segs_[q].retx_cnt;
           ++total_retx_;
         }
@@ -404,7 +395,7 @@ void TCPSender::cc_loss_punish_(uint64_t ack_edge)
   const bool first_loss=first_loss_;
   first_loss_=false;
   if(!cc_loss_is_congestion_(ack_edge)){return;}
-  const uint64_t now=timestamp_us();
+  const uint64_t now=now_us_;
   if(first_loss && startup_ && rtt_min_us_!=~0ull && rtt_min_us_>0
      && srtt_def_(0) > rtt_min_us_+max<uint64_t>(10000, rtt_min_us_/10)){
     gain_cc_=1000;
@@ -415,12 +406,13 @@ void TCPSender::cc_loss_punish_(uint64_t ack_edge)
 // 推进 pacing、Startup/Drain/ProbeBW 状态机和 TLP/RACK/RTO 计时（入参 us）
 void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
 {
+  now_us_+=dt_us;
   if(pace_on_){
 
     const uint64_t rtt_prop=(rtt_min_us_!=~0ull && rtt_min_us_>0)? rtt_min_us_ : max<uint64_t>(srtt_def_(30000),1);
 
     {
-      const uint64_t now=timestamp_us();
+      const uint64_t now=now_us_;
       const uint64_t round=max<uint64_t>(srtt_def_(100000),50000);
       if(bw_epoch_us_==0){bw_epoch_us_=now;bw_prev_=bw_max_bps_;}
       else if(now>=bw_epoch_us_+round){
@@ -440,7 +432,7 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
     if(bw_max_bps_>0){
 
       {
-      const uint64_t gnow=timestamp_us();
+      const uint64_t gnow=now_us_;
       if(gain_cc_us_==0){gain_cc_us_=gnow;}
 
       const uint64_t gref=max<uint64_t>(rtt_prop,20000);
@@ -507,7 +499,7 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
 
     const uint64_t thr=std_mode_ ? std::max<uint64_t>(20000, std::min<uint64_t>(srtt+srtt/2, rto_us_*2/5))
                                  : std::max<uint64_t>(20000, srtt+srtt/2);
-    const uint64_t now=timestamp_us();
+    const uint64_t now=now_us_;
     if(cwnd_init_ && window_size_>0 && rto_elapsed_us_<rto_us_&&stall_us_>=thr&&last_probe_us_>=thr){
       transmit(segs_[0].msg);
       segs_[0].sent_us=now;
@@ -519,8 +511,8 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
   }
 
   // RACK-lite：按发送时间判丢，每个 tick 最多补发 3 段
-  if(rto_elapsed_us_<rto_us_&&rack_high_>acked_abs_){
-    const uint64_t now=timestamp_us();
+  if(window_size_>0&&rto_elapsed_us_<rto_us_&&rack_high_>acked_abs_){
+    const uint64_t now=now_us_;
     const uint64_t grace=std::max<uint64_t>(10000, srtt_def_(50000)/4);
     size_t rack_fixed=0;
 
@@ -537,8 +529,8 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
     }
   }
 
-  if(not std_mode_&&rto_elapsed_us_<rto_us_){
-    const uint64_t now=timestamp_us();
+  if(cwnd_init_&&not std_mode_&&window_size_>0&&rto_elapsed_us_<rto_us_){
+    const uint64_t now=now_us_;
     const uint64_t late=max<uint64_t>(srtt+srtt/2, 10000);
     size_t rescued=0;
     for(size_t q=0;q<segs_.size() and rescued<2;++q){
@@ -565,13 +557,23 @@ void TCPSender::tick(uint64_t dt_us, const TransmitFunction& transmit)
       last_rto_acked_=acked_abs_;
       if(pace_on_){pace_tokens_=min<uint64_t>(pace_tokens_, cwnd_);}
     }
-    const uint64_t now=timestamp_us();
+    const uint64_t now=now_us_;
     if(window_size_==0){
       // 零窗口 persist：只发 1 字节探测，不计入连续重传上限（也不触发
       // rto_fired_ 的整窗重传），且不翻倍 RTO（0 窗口按 1 字节处理但不退避）
       TCPSenderMessage probe=segs_[0].msg;
       if(probe.ext_payload.size()>1){probe.ext_payload=probe.ext_payload.substr(0,1);}
       if(probe.payload.size()>1){probe.payload.resize(1);}
+      if(probe.ext_payload.empty() and probe.payload.empty() and not probe.SYN and not probe.FIN){
+        // 边界防护：无字节可截也无 SYN/FIN 的空段，退回标准零窗口保活（期望序号前 1 字节）
+        TCPSenderMessage keep=make_empty_message();
+        keep.seqno=Wrap32::wrap(acked_abs_>0 ? acked_abs_-1 : 0, isn_);
+        transmit(keep);
+        rto_elapsed_us_=0;
+        stall_us_=0;
+        last_probe_us_=0;
+        return;
+      }
       transmit(probe);
       segs_[0].sent_us=now;
       ++segs_[0].retx_cnt;

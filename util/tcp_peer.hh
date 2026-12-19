@@ -38,10 +38,17 @@ public:
 
   /* 透传方法 */
   void push(const TransmitFunction& transmit) {sender_.push(make_send(transmit));}
-  void tick(uint64_t t, const TransmitFunction& transmit)
+  void tick(uint64_t t_ms, const TransmitFunction& transmit)
   {
-    cumulative_time_+=t;
-    sender_.tick(t*1000, make_send(transmit));
+    tick_us(t_ms*1000, transmit);
+  }
+
+  // 微秒精度推进（真实数据面用，避免 RTT/定时器只剩毫秒粒度）
+  void tick_us(uint64_t dt_us, const TransmitFunction& transmit)
+  {
+    cumulative_us_+=dt_us;
+    cumulative_time_=cumulative_us_/1000;
+    sender_.tick(dt_us, make_send(transmit));
   }
   bool has_ackno() const {return receiver_.send().ackno.has_value();}
 
@@ -249,6 +256,7 @@ private:
   }
 
   bool linger_after_streams_finish_ {true}; // 对端可能需等待确保关闭条件全部满足
+  uint64_t cumulative_us_ {};
   uint64_t cumulative_time_ {};
   uint64_t time_of_last_receipt_ {};
 };

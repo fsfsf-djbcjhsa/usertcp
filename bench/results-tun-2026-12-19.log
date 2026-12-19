@@ -1,0 +1,27 @@
+== tun run 1 ==
+TIME 13.100
+RCS 0
+SIZE 1048576
+MATCH YES
+SACK_LINES 99
+SYN_OPTIONS mss 1400,wscale 7,sackOK,eol
+QDISC_ut_v0  Sent 1212906 bytes 1207 pkt (dropped 346, overlimits 0 requeues 0) 
+QDISC_ut_v1  Sent 94894 bytes 1169 pkt (dropped 62, overlimits 0 requeues 0) 
+== tun run 2 ==
+TIME 15.943
+RCS 0
+SIZE 1048576
+MATCH YES
+SACK_LINES 106
+SYN_OPTIONS mss 1400,wscale 7,sackOK,eol
+QDISC_ut_v0  Sent 1230240 bytes 1228 pkt (dropped 414, overlimits 0 requeues 0) 
+QDISC_ut_v1  Sent 92300 bytes 1190 pkt (dropped 66, overlimits 0 requeues 0) 
+== tun run 3 ==
+TIME 18.292
+RCS 0
+SIZE 1048576
+MATCH YES
+SACK_LINES 107
+SYN_OPTIONS mss 1400,wscale 7,sackOK,eol
+QDISC_ut_v0  Sent 1201510 bytes 1199 pkt (dropped 451, overlimits 0 requeues 0) 
+QDISC_ut_v1  Sent 90102 bytes 1159 pkt (dropped 66, overlimits 0 requeues 0) 

@@ -1,0 +1,270 @@
+== run 1 ==
+TIME 2.874
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=288 srtt_cnt=56 srtt=105762 rtt_min=99914 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1232869 bytes 813 pkt (dropped 213, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 73888 bytes 747 pkt (dropped 45, overlimits 0 requeues 0) 
+== run 2 ==
+TIME 2.822
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=271 srtt_cnt=149 srtt=140944 rtt_min=97761 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1219065 bytes 807 pkt (dropped 209, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 73638 bytes 744 pkt (dropped 22, overlimits 0 requeues 0) 
+== run 3 ==
+TIME 2.774
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=90 srtt_cnt=124 srtt=132957 rtt_min=96506 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1165930 bytes 766 pkt (dropped 62, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 66909 bytes 655 pkt (dropped 41, overlimits 0 requeues 0) 
+== run 4 ==
+TIME 2.905
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=144 srtt_cnt=71 srtt=123766 rtt_min=103413 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1186109 bytes 791 pkt (dropped 96, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 72249 bytes 741 pkt (dropped 31, overlimits 0 requeues 0) 
+== run 5 ==
+TIME 2.930
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=226 srtt_cnt=38 srtt=113722 rtt_min=102690 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1216649 bytes 796 pkt (dropped 165, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 72706 bytes 737 pkt (dropped 42, overlimits 0 requeues 0) 
+== run 6 ==
+TIME 2.886
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=66 srtt_cnt=92 srtt=123792 rtt_min=103260 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1145922 bytes 754 pkt (dropped 50, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 69245 bytes 707 pkt (dropped 36, overlimits 0 requeues 0) 
+== run 7 ==
+TIME 2.887
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=204 srtt_cnt=70 srtt=114996 rtt_min=103205 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1196037 bytes 792 pkt (dropped 150, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 71876 bytes 738 pkt (dropped 47, overlimits 0 requeues 0) 
+== run 8 ==
+TIME 2.980
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=231 srtt_cnt=84 srtt=113510 rtt_min=103224 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1219866 bytes 801 pkt (dropped 166, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 72800 bytes 747 pkt (dropped 44, overlimits 0 requeues 0) 
+== run 9 ==
+TIME 6.093
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=49 srtt_cnt=271 srtt=103324 rtt_min=94152 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1146694 bytes 753 pkt (dropped 37, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 69738 bytes 721 pkt (dropped 30, overlimits 0 requeues 0) 
+== run 10 ==
+TIME 2.955
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=299 srtt_cnt=97 srtt=123995 rtt_min=97491 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1236464 bytes 819 pkt (dropped 223, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 75850 bytes 768 pkt (dropped 32, overlimits 0 requeues 0) 
+== run 11 ==
+TIME 2.808
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=228 srtt_cnt=165 srtt=128730 rtt_min=98098 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1196228 bytes 783 pkt (dropped 180, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 70278 bytes 731 pkt (dropped 49, overlimits 0 requeues 0) 
+== run 12 ==
+TIME 2.730
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=44 srtt_cnt=167 srtt=141083 rtt_min=97313 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1138015 bytes 750 pkt (dropped 35, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 67656 bytes 698 pkt (dropped 41, overlimits 0 requeues 0) 
+== run 13 ==
+TIME 7.897
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=61 srtt_cnt=254 srtt=103445 rtt_min=99077 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1148423 bytes 768 pkt (dropped 47, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 70672 bytes 737 pkt (dropped 32, overlimits 0 requeues 0) 
+== run 14 ==
+TIME 3.065
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=148 srtt_cnt=74 srtt=120233 rtt_min=102691 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 3
+QDISC_NS1_VETH1  Sent 1206320 bytes 798 pkt (dropped 93, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 72542 bytes 733 pkt (dropped 35, overlimits 0 requeues 0) 
+== run 15 ==
+TIME 3.014
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=250 srtt_cnt=50 srtt=139864 rtt_min=105631 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1208184 bytes 793 pkt (dropped 197, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 70516 bytes 692 pkt (dropped 30, overlimits 0 requeues 0) 
+== run 16 ==
+TIME 2.975
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=267 srtt_cnt=122 srtt=121852 rtt_min=102281 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1212827 bytes 797 pkt (dropped 209, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 72576 bytes 737 pkt (dropped 51, overlimits 0 requeues 0) 
+== run 17 ==
+TIME 2.781
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=243 srtt_cnt=49 srtt=133122 rtt_min=106569 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1188589 bytes 781 pkt (dropped 198, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 71776 bytes 725 pkt (dropped 36, overlimits 0 requeues 0) 
+== run 18 ==
+TIME 2.859
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=286 srtt_cnt=75 srtt=122510 rtt_min=103200 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1209843 bytes 796 pkt (dropped 228, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 72619 bytes 751 pkt (dropped 41, overlimits 0 requeues 0) 
+== run 19 ==
+TIME 3.107
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=281 srtt_cnt=137 srtt=119741 rtt_min=102161 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1223246 bytes 802 pkt (dropped 218, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 72438 bytes 742 pkt (dropped 49, overlimits 0 requeues 0) 
+== run 20 ==
+TIME 2.899
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=215 srtt_cnt=105 srtt=119875 rtt_min=103115 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 2
+QDISC_NS1_VETH1  Sent 1197353 bytes 782 pkt (dropped 166, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 71498 bytes 734 pkt (dropped 41, overlimits 0 requeues 0) 
+== run 21 ==
+TIME 2.903
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=281 srtt_cnt=99 srtt=131176 rtt_min=103184 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 2
+QDISC_NS1_VETH1  Sent 1217095 bytes 808 pkt (dropped 222, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 73694 bytes 758 pkt (dropped 42, overlimits 0 requeues 0) 
+== run 22 ==
+TIME 3.130
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=316 srtt_cnt=69 srtt=114411 rtt_min=97826 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1215961 bytes 819 pkt (dropped 254, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 74690 bytes 761 pkt (dropped 39, overlimits 0 requeues 0) 
+== run 23 ==
+TIME 2.963
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=256 srtt_cnt=75 srtt=126956 rtt_min=103257 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1214207 bytes 796 pkt (dropped 198, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 72704 bytes 750 pkt (dropped 41, overlimits 0 requeues 0) 
+== run 24 ==
+TIME 2.869
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=63 srtt_cnt=81 srtt=131897 rtt_min=101988 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1132679 bytes 740 pkt (dropped 56, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 67944 bytes 705 pkt (dropped 31, overlimits 0 requeues 0) 
+== run 25 ==
+TIME 3.130
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=281 srtt_cnt=119 srtt=109172 rtt_min=102299 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1193236 bytes 787 pkt (dropped 239, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 71902 bytes 743 pkt (dropped 44, overlimits 0 requeues 0) 
+== run 26 ==
+TIME 2.855
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=278 srtt_cnt=31 srtt=114137 rtt_min=103239 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1219883 bytes 800 pkt (dropped 214, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 72314 bytes 742 pkt (dropped 46, overlimits 0 requeues 0) 
+== run 27 ==
+TIME 2.900
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=261 srtt_cnt=138 srtt=122976 rtt_min=102952 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 2
+QDISC_NS1_VETH1  Sent 1210443 bytes 798 pkt (dropped 206, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 73930 bytes 761 pkt (dropped 38, overlimits 0 requeues 0) 
+== run 28 ==
+TIME 3.038
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=61 srtt_cnt=67 srtt=110510 rtt_min=102633 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1132569 bytes 745 pkt (dropped 56, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 67208 bytes 691 pkt (dropped 44, overlimits 0 requeues 0) 
+== run 29 ==
+TIME 2.925
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=265 srtt_cnt=52 srtt=114504 rtt_min=103222 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1212626 bytes 794 pkt (dropped 210, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 72230 bytes 745 pkt (dropped 45, overlimits 0 requeues 0) 
+== run 30 ==
+TIME 2.973
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=327 srtt_cnt=38 srtt=138425 rtt_min=103192 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1228698 bytes 807 pkt (dropped 256, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 72368 bytes 742 pkt (dropped 52, overlimits 0 requeues 0) 

@@ -1,29 +1,29 @@
-# LOSS=5 RATE=20mbit QLIMIT=32 DELAY=5ms TIMEOUT=90 bash bench/tun_loss.sh（2026-12-18 复测，root + 真实 ip netns）
+# LOSS=5 RATE=20mbit QLIMIT=32 DELAY=5ms TIMEOUT=90 bash bench/tun_loss.sh（2026-12-18 最终代码复测，root + 真实 ip netns）
 ===== RUN 1 =====
-TIME 11.125
-RCS 0
-SIZE 1048576
-MATCH YES
-SACK_LINES 88
-SYN_OPTIONS mss 1400,wscale 7,sackOK,eol
-QDISC_ut_v0  Sent 1300256 bytes 1288 pkt (dropped 395, overlimits 0 requeues 0) 
-QDISC_ut_v1  Sent 96302 bytes 1259 pkt (dropped 54, overlimits 0 requeues 0) 
-===== RUN 2 =====
-TIME 17.316
+TIME 13.019
 RCS 0
 SIZE 1048576
 MATCH YES
 SACK_LINES 89
 SYN_OPTIONS mss 1400,wscale 7,sackOK,eol
-QDISC_ut_v0  Sent 1257669 bytes 1245 pkt (dropped 468, overlimits 0 requeues 0) 
-QDISC_ut_v1  Sent 92966 bytes 1209 pkt (dropped 61, overlimits 0 requeues 0) 
-===== RUN 3 =====
-TIME 11.285
+QDISC_ut_v0  Sent 1308476 bytes 1310 pkt (dropped 494, overlimits 0 requeues 0)
+QDISC_ut_v1  Sent 98046 bytes 1259 pkt (dropped 71, overlimits 0 requeues 0)
+===== RUN 2 =====
+TIME 16.896
 RCS 0
 SIZE 1048576
 MATCH YES
-SACK_LINES 106
+SACK_LINES 93
 SYN_OPTIONS mss 1400,wscale 7,sackOK,eol
-QDISC_ut_v0  Sent 1415708 bytes 1386 pkt (dropped 617, overlimits 0 requeues 0) 
-QDISC_ut_v1  Sent 102456 bytes 1334 pkt (dropped 80, overlimits 0 requeues 0) 
+QDISC_ut_v0  Sent 1281030 bytes 1269 pkt (dropped 453, overlimits 0 requeues 0)
+QDISC_ut_v1  Sent 95084 bytes 1230 pkt (dropped 64, overlimits 0 requeues 0)
+===== RUN 3 =====
+TIME 16.236
+RCS 0
+SIZE 1048576
+MATCH YES
+SACK_LINES 99
+SYN_OPTIONS mss 1400,wscale 7,sackOK,eol
+QDISC_ut_v0  Sent 1249872 bytes 1256 pkt (dropped 426, overlimits 0 requeues 0)
+QDISC_ut_v1  Sent 96900 bytes 1204 pkt (dropped 75, overlimits 0 requeues 0)
 TUN_DONE

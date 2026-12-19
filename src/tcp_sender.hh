@@ -132,6 +132,7 @@ Reader& reader(){return input_.reader();}
   uint64_t window_size_=1;  // 对端通告窗口字节数
   bool fin_sent_=false;  // FIN 已随段发出
 
+  uint64_t now_us_=1;  // 虚拟单调时钟（us），仅由 tick(dt_us) 推进
   // 发送段记录与候选重传队列
   struct SegEntry {
     uint64_t end {};  // 结束序号abs
@@ -200,9 +201,7 @@ uint64_t cwnd_floor() const {
   }
 
   // 发送额度与带宽估计
-  uint64_t send_quota_=0;  // 当前发送额度
-  uint64_t send_quota_limit_=0;  // 上次发送额度上限
-  bool send_quota_ready_=false;  // 发送额度已初始化
+  uint64_t send_quota_=0;  // 当前发送额度（按窗口与未确认在途字节实时重算）
 
   uint64_t bw_max_bps_=0;  // 最近窗口峰值带宽(B/s)
 

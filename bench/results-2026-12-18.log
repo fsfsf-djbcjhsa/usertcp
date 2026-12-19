@@ -1,0 +1,30 @@
+[r1] 64K@4M usertcp=0.460 cubic=0.569 bbr=0.568
+[r1] 1MB@4M usertcp=2.737 cubic=2.621 bbr=2.622
+[r1] 1MB@1M usertcp=9.229 cubic=9.075 bbr=9.075
+[r1] 1MB@100M usertcp=0.790 cubic=0.923 bbr=0.964
+[r1] 10MB@100M usertcp=1.609 cubic=1.734 bbr=1.768
+[r1] 1MB 1%loss usertcp=3.531 cubic=7.786 bbr=2.662
+[r1] 1MB 5%loss usertcp=16.082 cubic=12.733 bbr=2.897
+[r1] 1MB RTT200 usertcp=3.467 cubic=3.203 bbr=3.238
+[r1] 2MB RTT200 usertcp=5.684 cubic=5.392 bbr=5.432
+[r1] 10MB@4M usertcp=23.193 cubic=22.329 bbr=22.895
+[r2] 64K@4M usertcp=0.462 cubic=0.569 bbr=0.568
+[r2] 1MB@4M usertcp=2.726 cubic=2.621 bbr=2.622
+[r2] 1MB@1M usertcp=9.510 cubic=9.074 bbr=9.075
+[r2] 1MB@100M usertcp=0.789 cubic=0.922 bbr=0.962
+[r2] 10MB@100M usertcp=1.606 cubic=1.731 bbr=1.768
+[r2] 1MB 1%loss usertcp=2.746 cubic=2.862 bbr=2.624
+[r2] 1MB 5%loss usertcp=3.759 cubic=13.074 bbr=2.647
+[r2] 1MB RTT200 usertcp=3.415 cubic=3.205 bbr=3.243
+[r2] 2MB RTT200 usertcp=5.686 cubic=5.392 bbr=5.428
+[r2] 10MB@4M usertcp=22.974 cubic=22.329 bbr=22.896
+[r3] 64K@4M usertcp=0.462 cubic=0.571 bbr=0.567
+[r3] 1MB@4M usertcp=2.739 cubic=2.621 bbr=2.621
+[r3] 1MB@1M usertcp=9.291 cubic=9.075 bbr=9.076
+[r3] 1MB@100M usertcp=0.791 cubic=0.922 bbr=0.961
+[r3] 10MB@100M usertcp=1.606 cubic=1.732 bbr=1.769
+[r3] 1MB 1%loss usertcp=2.744 cubic=3.683 bbr=2.626
+[r3] 1MB 5%loss usertcp=16.112 cubic=14.222 bbr=3.763
+[r3] 1MB RTT200 usertcp=3.465 cubic=3.203 bbr=3.237
+[r3] 2MB RTT200 usertcp=5.642 cubic=5.394 bbr=5.433
+[r3] 10MB@4M usertcp=22.973 cubic=22.329 bbr=22.895

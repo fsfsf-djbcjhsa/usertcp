@@ -1,0 +1,120 @@
+== reorder run 1 ==
+CASE stack=usertcp impair=reorder netem=delay 50ms rate 4mbit limit 32 loss 0% reorder 10% 50%
+TIME 2.728
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=130 srtt_cnt=614 srtt=134673 rtt_min=102842 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1189251 bytes 781 pkt (dropped 87, overlimits 0 requeues 1) 
+QDISC_NS2_VETH2  Sent 75258 bytes 784 pkt (dropped 0, overlimits 0 requeues 0) 
+== reorder run 2 ==
+CASE stack=usertcp impair=reorder netem=delay 50ms rate 4mbit limit 32 loss 0% reorder 10% 50%
+TIME 2.754
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=130 srtt_cnt=613 srtt=132540 rtt_min=102963 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1188988 bytes 784 pkt (dropped 85, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 75354 bytes 785 pkt (dropped 0, overlimits 0 requeues 0) 
+== reorder run 3 ==
+CASE stack=usertcp impair=reorder netem=delay 50ms rate 4mbit limit 32 loss 0% reorder 10% 50%
+TIME 2.836
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=194 srtt_cnt=369 srtt=140726 rtt_min=63680 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1208939 bytes 802 pkt (dropped 135, overlimits 0 requeues 3) 
+QDISC_NS2_VETH2  Sent 76986 bytes 802 pkt (dropped 0, overlimits 0 requeues 2) 
+== jitter run 1 ==
+CASE stack=usertcp impair=jitter netem=delay 50ms 15ms distribution normal rate 4mbit limit 32 loss 0%
+TIME 3.283
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=262 srtt_cnt=189 srtt=164623 rtt_min=105933 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1169480 bytes 773 pkt (dropped 235, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 74143 bytes 772 pkt (dropped 2, overlimits 0 requeues 0) 
+== jitter run 2 ==
+CASE stack=usertcp impair=jitter netem=delay 50ms 15ms distribution normal rate 4mbit limit 32 loss 0%
+TIME 3.196
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=117 srtt_cnt=507 srtt=155110 rtt_min=85630 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1163193 bytes 769 pkt (dropped 92, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 73860 bytes 770 pkt (dropped 0, overlimits 0 requeues 0) 
+== jitter run 3 ==
+CASE stack=usertcp impair=jitter netem=delay 50ms 15ms distribution normal rate 4mbit limit 32 loss 0%
+TIME 3.601
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=138 srtt_cnt=552 srtt=130639 rtt_min=72206 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1159020 bytes 792 pkt (dropped 116, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 76164 bytes 794 pkt (dropped 0, overlimits 0 requeues 0) 
+== burst5 run 1 ==
+CASE stack=usertcp impair=burst5 netem=delay 50ms rate 4mbit limit 32 loss gemodel 5% 20% 10% 10%
+TIME 4.046
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=235 srtt_cnt=3 srtt=106975 rtt_min=103715 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1198753 bytes 794 pkt (dropped 189, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 70162 bytes 727 pkt (dropped 78, overlimits 0 requeues 0) 
+== burst5 run 2 ==
+CASE stack=usertcp impair=burst5 netem=delay 50ms rate 4mbit limit 32 loss gemodel 5% 20% 10% 10%
+TIME 3.003
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=322 srtt_cnt=16 srtt=116609 rtt_min=109698 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1193766 bytes 788 pkt (dropped 275, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 68210 bytes 706 pkt (dropped 84, overlimits 0 requeues 0) 
+== burst5 run 3 ==
+CASE stack=usertcp impair=burst5 netem=delay 50ms rate 4mbit limit 32 loss gemodel 5% 20% 10% 10%
+TIME 2.974
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=144 srtt_cnt=29 srtt=114545 rtt_min=103134 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1189426 bytes 778 pkt (dropped 102, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 69012 bytes 704 pkt (dropped 77, overlimits 0 requeues 0) 
+== mix run 1 ==
+CASE stack=usertcp impair=mix netem=delay 50ms 10ms distribution normal rate 4mbit limit 32 loss 1% reorder 5% 50%
+TIME 3.061
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=81 srtt_cnt=366 srtt=136583 rtt_min=91607 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1146381 bytes 763 pkt (dropped 68, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 73504 bytes 756 pkt (dropped 8, overlimits 0 requeues 0) 
+== mix run 2 ==
+CASE stack=usertcp impair=mix netem=delay 50ms 10ms distribution normal rate 4mbit limit 32 loss 1% reorder 5% 50%
+TIME 2.977
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=255 srtt_cnt=198 srtt=150673 rtt_min=96863 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 1
+QDISC_NS1_VETH1  Sent 1211951 bytes 808 pkt (dropped 199, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 77522 bytes 803 pkt (dropped 7, overlimits 0 requeues 0) 
+== mix run 3 ==
+CASE stack=usertcp impair=mix netem=delay 50ms 10ms distribution normal rate 4mbit limit 32 loss 1% reorder 5% 50%
+TIME 2.923
+RCS 0
+SIZE 1048576
+MATCH YES
+S STATS total=112 srtt_cnt=181 srtt=152202 rtt_min=99172 drop=0 txe=0 txerr=0 txblk=0
+RTOFIRES 0
+QDISC_NS1_VETH1  Sent 1169177 bytes 770 pkt (dropped 82, overlimits 0 requeues 0) 
+QDISC_NS2_VETH2  Sent 73072 bytes 761 pkt (dropped 10, overlimits 0 requeues 0) 
