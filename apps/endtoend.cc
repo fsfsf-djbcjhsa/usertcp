@@ -871,9 +871,12 @@ void program_body_net(bool is_client, const string& peer_host, const string& pee
             continue;
           }
           std::vector<std::pair<uint32_t,uint32_t>> sack;
-          for(int sack_idx=0;sack_idx<4;++sack_idx){
-            uint32_t sack_lo=be32(hdrp+20+sack_idx*8), sack_hi=be32(hdrp+24+sack_idx*8);
-            if(sack_hi!=sack_lo) {sack.emplace_back(sack_lo,sack_hi);}
+          // SACK 块位于 52 字节扩展首部的 20..51 字节；首部不足 52 字节时不能读，避免把 payload 当选项
+          if (hdr>=52) {
+            for(int sack_idx=0;sack_idx<4;++sack_idx){
+              uint32_t sack_lo=be32(hdrp+20+sack_idx*8), sack_hi=be32(hdrp+24+sack_idx*8);
+              if(sack_hi!=sack_lo) {sack.emplace_back(sack_lo,sack_hi);}
+            }
           }
           tcp.receive_raw(be32(hdrp+4), uint8_t(hdrp[13])&0b0001'0000, be32(hdrp+8), uint8_t(hdrp[13]), be16(hdrp+14),
                            string_view(reinterpret_cast<const char*>(hdrp)+hdr, seg_len-hdr), tx_cb, &sack);

@@ -14,10 +14,9 @@ SM=$(md5sum "$SEED" | awk '{print $1}')
 
 trap cleanup_netns EXIT
 setup_netns "$DELAY" "$RATE" "$QLIMIT" "$LOSS"
-if [[ "$CC" == "bbr" ]]; then
-  ip netns exec ns1 sysctl -q -w net.ipv4.tcp_congestion_control=bbr
-  ip netns exec ns2 sysctl -q -w net.ipv4.tcp_congestion_control=bbr
-fi
+# 显式指定两端拥塞控制算法，不依赖宿主机默认值
+ip netns exec ns1 sysctl -q -w "net.ipv4.tcp_congestion_control=$CC"
+ip netns exec ns2 sysctl -q -w "net.ipv4.tcp_congestion_control=$CC"
 
 ip netns exec ns1 "$BIN_TCP_NATIVE" -l 10.9.0.1 4384 < "$SEED" > /dev/null 2>"$OUT_DIR/kern_server.err" &
 sp=$!

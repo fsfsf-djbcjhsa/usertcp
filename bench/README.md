@@ -16,7 +16,7 @@ cmake --build build-static --target endtoend_optimized -j
 | 脚本 / 日志 | 作用 |
 |---|---|
 | `common.sh` | 仓库路径、种子目录、`ns1`/`ns2` 建链与 netem、两端 qdisc 丢包统计 |
-| `gen_seeds.sh` | 生成 64KB / 100KB / 1MB / 2MB / 10MB 固定种子文件 |
+| `gen_seeds.sh` | 生成 64KB / 100KB / 1MB / 2MB / 10MB / 64MB 固定种子文件 |
 | `drop_std.sh` | usertcp 单档（默认标准模式：`std_mode` + 按窗口实时重算发送额度 + 带宽 pacing；`EXTRA` 可传开关，如 `EXTRA="TCPSTACK_OPT=1 TCPSTACK_RTO_MAX=1000"` 切到增强模式） |
 | `kern_drop.sh` | 内核 TCP CUBIC 同链路单档 |
 | `kern_bbr.sh` | 内核 TCP BBR 同链路单档 |
@@ -63,6 +63,11 @@ bash bench/gen_seeds.sh
 LOSS=5 RATE=4mbit QLIMIT=32 FILE=bench/seeds/1m.bin TIMEOUT=120 bash bench/drop_std.sh
 LOSS=5 RATE=4mbit QLIMIT=32 FILE=bench/seeds/1m.bin TIMEOUT=120 bash bench/kern_drop.sh
 LOSS=5 RATE=4mbit QLIMIT=32 FILE=bench/seeds/1m.bin TIMEOUT=120 bash bench/kern_bbr.sh
+
+# 64MB 长流（100Mbps / 50ms / qlimit 50000，跑 3 趟）
+for i in 1 2 3; do
+  LOSS=0 RATE=100mbit QLIMIT=50000 DELAY=50ms FILE=bench/seeds/64m.bin TIMEOUT=600 bash bench/drop_std.sh
+done
 
 # 十档 × 三方 × 三趟（输出每趟每档 usertcp/cubic/bbr 耗时，秒）
 bash bench/run_all.sh 3

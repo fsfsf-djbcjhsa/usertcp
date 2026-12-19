@@ -123,11 +123,12 @@ void Reassembler::insert(uint64_t first_index, string_view data, bool is_last_su
   } else {
     const ll lo=(ll)first_index;
     const ll hi=min((ll)scan_+avail, (ll)first_index+len);
-    if(hi<=lo){return;}
-    merge_sack_(lo, hi);
-    const ll n=hi-lo;
-    ring_copy_in_(lo, n, data.data()+(lo-(ll)first_index));
-    ring_mark_(lo, n, true);
+    if(hi>lo){
+      merge_sack_(lo, hi);
+      const ll n=hi-lo;
+      ring_copy_in_(lo, n, data.data()+(lo-(ll)first_index));
+      ring_mark_(lo, n, true);
+    }
   }
 
   sack_.erase(sack_.begin(), sack_.lower_bound(scan_));

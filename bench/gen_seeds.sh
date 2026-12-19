@@ -12,6 +12,7 @@ sizes = {
     '1m': 1024 * 1024,
     '2m': 2 * 1024 * 1024,
     '10m': 10 * 1024 * 1024,
+    '64m': 64 * 1024 * 1024,
 }
 for name, size in sizes.items():
     path = os.path.join(out, name + '.bin')

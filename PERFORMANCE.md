@@ -1,6 +1,6 @@
 # UserTCP 用户态 TCP/IP 协议栈：拥塞控制实测
 
-用户态 TCP/IP 协议栈（UDP 隧道），在 netns + veth + netem 链路上与 Linux 内核 CUBIC / BBR 对跑。主表数据测得于 2026-12-19，对应时钟虚拟化（发送端统一 `now_us_`，真实循环改 `tick_us`）、UDP 发送 EAGAIN 积压队列与 persist 空 payload 防护后的标准模式，并修复了标准模式 `send_quota_` 只减不补导致的 5% 丢包双峰长尾。主表原始三趟日志见 `bench/results-2026-12-19.log`，5% 丢包追加 30 趟见 `bench/results-loss5-2026-12-19.log`。非理想链路/公平性/长流复测了 usertcp 侧，内核 CUBIC/BBR 对照沿用 2026-12-16 轮（本轮未重跑内核）。
+用户态 TCP/IP 协议栈（UDP 隧道），在 netns + veth + netem 链路上与 Linux 内核 CUBIC / BBR 对跑。主表数据测得于 2026-12-19，对应时钟虚拟化（发送端统一 `now_us_`，UDP 隧道循环改 `tick_us`；真实 TUN 路径仍按毫秒 `tick` 驱动）、UDP 发送 EAGAIN 积压队列与 persist 空 payload 防护后的标准模式，并修复了标准模式 `send_quota_` 只减不补导致的 5% 丢包双峰长尾。主表原始三趟日志见 `bench/results-2026-12-19.log`，5% 丢包追加 30 趟见 `bench/results-loss5-2026-12-19.log`。非理想链路/公平性/长流复测了 usertcp 侧，内核 CUBIC/BBR 对照沿用 2026-12-16 轮（本轮未重跑内核）。
 
 ## 现在的控制架构（标准模式）
 
@@ -66,7 +66,7 @@ cwnd = rate × RTprop × cwnd_gain（派生量，只作在途上限；稳态 cwn
 | SACK 证据 | tcpdump 抓到 `SACK_LINES 99~107` |
 | 队列丢包 | `ut_v0` dropped 346~451 pkts（数据方向），`ut_v1` dropped 62~66 pkts（ACK 方向） |
 
-TUN 路径由 `TCPOverIPv4UserSocket` 驱动，不调用 `set_std_mode`，`cwnd_init_` 为 false，走非标准 else 分支，不受本轮标准模式额度修复影响，5% 丢包下仍约 16s。此前修复的两处发送端缺陷仍然保留在案：① 非标准（TUN 直通）路径发送额度改为按「对端通告窗口 − 在途」直接推导，避免窗口重开时额度重复累积导致超窗发送与窗口边界停等；② 窗口更新阈值改为 `field/4` 的相对阈值，修复 wscale=7 时 `field>last_wu_field_+1024` 永远不成立的问题。此前还修复：SACK 只有 4 块时，累计 ACK 前进后 `hole_retx_edge_` 未清零，导致后续洞被同一闸门挡住、只能等 RTO；已在 SACK 分支累计确认前进时清零。
+TUN 路径由 `TCPOverIPv4UserSocket` 驱动（时钟仍按毫秒 `tick` 驱动），不调用 `set_std_mode`，`cwnd_init_` 为 false，走非标准 else 分支，不受本轮标准模式额度修复影响，5% 丢包下仍约 16s。此前修复的两处发送端缺陷仍然保留在案：① 非标准（TUN 直通）路径发送额度改为按「对端通告窗口 − 在途」直接推导，避免窗口重开时额度重复累积导致超窗发送与窗口边界停等；② 窗口更新阈值改为 `field/4` 的相对阈值，修复 wscale=7 时 `field>last_wu_field_+1024` 永远不成立的问题。此前还修复：SACK 只有 4 块时，累计 ACK 前进后 `hole_retx_edge_` 未清零，导致后续洞被同一闸门挡住、只能等 RTO；已在 SACK 分支累计确认前进时清零。
 
 2026-12-16 旧版发送端曾测得 `TIME 12.777`、`SACK_LINES 88`、dropped 208 / 65（`bench/results-extra-2026-12-16.log:371`）；更早一轮 `TIME 12.427` 没有原始 stdout 入库。
 
@@ -94,10 +94,10 @@ usertcp 侧原始输出见 `bench/results-impair-usertcp-2026-12-19.log`、`benc
 | CUBIC ×2 | — | 4.738（3.70~5.20） | 4.790 |
 | BBR ×2 | — | 4.659（4.40~4.87） | 4.873 |
 | usertcp + BBR（混合） | 6.772（6.772 / 6.494 / 8.647） | 3.319（3.319 / 3.445 / 3.185） | 6.822 |
-| usertcp + CUBIC（混合） | 3.481（3.205 / 3.481 / 3.218） | 6.317（6.841 / 5.799 / 6.317） | 6.321 |
+| usertcp + CUBIC（混合） | 3.218（3.205 / 3.481 / 3.218） | 6.317（6.841 / 5.799 / 6.317） | 6.321 |
 
 - 同栈双流 usertcp 总时间中位 5.311s，比 CUBIC 慢约 10.9%、比 BBR 慢约 9.0%；与 BBR 混跑时 BBR 流完成时间约为 usertcp 的 49%（usertcp 被压制约 2.04 倍），与 2026-12-16 的 1.84 倍同量级，仍是 BBRv1 浅队列不退让下的主要弱势组合。
-- 与 CUBIC 混跑时 usertcp 仍占优（3.481 vs 6.317s），没有饥饿问题。
+- 与 CUBIC 混跑时 usertcp 仍占优（3.218 vs 6.317s），没有饥饿问题。
 - **内核 TCP 混合对照**（`bash bench/fairness_kernel.sh {cubic_bbr|bbr_cubic}`，2026-12-16 轮，原始日志 `bench/results-kernel-mix-2026-12-16.log`）：内核 CUBIC + 内核 BBR 时，CUBIC 5.917s（5.896 / 6.432 / 5.917）vs BBR 3.307s（3.291 / 3.379 / 3.307）；反过来 CUBIC 6.356s（5.890 / 6.431 / 6.356）vs BBR 3.255s（3.287 / 3.191 / 3.255）。即 **Linux 自己的 CUBIC 与 BBR 混跑也被压制 1.8~2.0 倍**；usertcp 的 6.772 vs 3.319s（2.04 倍）与内核 CUBIC 同量级，该现象是 BBRv1 在浅队列下不退让、挤占丢包型流的固有竞争偏斜，不是 usertcp 独有缺陷。
 
 ### 长流与稳定性
@@ -127,7 +127,7 @@ usertcp 侧原始输出见 `bench/results-impair-usertcp-2026-12-19.log`、`benc
 | TCPSTACK_NET_STATS | 关 | 打印 `STATS` 统计 |
 | TCPSTACK_OPT | 关 | 实验性增强模式；主表为标准模式 |
 | TCPSTACK_NET / NET_BATCH / DGRAM_MAX | — / 32 / 1520 | UDP 隧道开关、每批段数、单个数据报上限 |
-| TCPSTACK_MAXPAY | 1460（opt 16K） | 单段最大载荷；零拷贝模式自动放大 |
+| TCPSTACK_MAXPAY | 1460（opt：shm 路径 16K，零拷贝时 1MB；UDP 隧道 opt 仍 1460） | 单段最大载荷 |
 | TCPSTACK_WIN / WSHIFT / RCAP | — | 接收缓冲容量、窗口缩放、接收容量上限 |
 | TCPSTACK_DROP_PCT / DROP_SALT | 0 | 发送端本地模拟丢包（百分比 / 哈希盐） |
 | TCPSTACK_DIRECT_OUT / CLIENT_SKIP | 关 | 零拷贝直写 stdout / 客户端丢弃入站载荷 |

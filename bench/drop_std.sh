@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usertcp 基准（默认标准模式：std_mode + ACK credit + 带宽 pacing；导出 TCPSTACK_OPT=1 可切到自建增强模式）
+# usertcp 基准（默认标准模式：std_mode + 按窗口实时重算发送额度 + 带宽 pacing；导出 TCPSTACK_OPT=1 可切到自建增强模式）
 # 用法： LOSS=1 RATE=4mbit QLIMIT=32 FILE=bench/seeds/1m.bin bash bench/drop_std.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 

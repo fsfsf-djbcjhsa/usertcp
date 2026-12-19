@@ -64,6 +64,9 @@ uint64_t Writer::bytes_pushed() const
 // 窥视当前可读数据
 string_view Reader::peek() const
 {
+  if (c==0) {
+    return {};
+  }
   const char* start=buf_.data()+(r%c);
   uint64_t length  =min(w-r, c-r%c);
   return string_view(start, length);
