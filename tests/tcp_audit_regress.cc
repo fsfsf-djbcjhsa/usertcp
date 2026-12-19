@@ -116,5 +116,34 @@ int main()
     REQUIRE(r.reader().is_finished());
   }
 
+  // 4) 无确认号的窗口通告（对端 SYN）必须生效，不能卡在初始窗口
+  {
+    TCPConfig cfg;
+    cfg.send_capacity=65536;
+    cfg.recv_capacity=65536;
+    cfg.rt_timeout=1000;
+    cfg.window_shift=0;
+    cfg.isn=Wrap32 {100};
+    TCPPeer peer(cfg);
+    peer.set_std_mode(true);
+    struct Sent { TCPSenderMessage s; };
+    std::vector<Sent> sent;
+    auto tx=[&](TCPMessage msg) { sent.push_back({msg.sender.get()}); };
+    peer.push(tx);
+    REQUIRE(sent.size()==1 and sent[0].s.SYN);
+    sent.clear();
+    TCPMessage syn;
+    syn.sender.get_mut()=TCPSenderMessage {Wrap32 {5000}, true, ""s, {}, false, false};
+    syn.receiver.get_mut()=TCPReceiverMessage {};
+    syn.receiver.get_mut().window_size=4096;  // 无 ackno，仅窗口通告
+    peer.receive(std::move(syn), tx);
+    peer.outbound_writer().push(std::string(6000, 'x'));
+    peer.push(tx);
+    size_t payload_bytes=0;
+    for (auto& e : sent) { payload_bytes+=e.s.payload.size(); }
+    REQUIRE(payload_bytes>3000);
+    REQUIRE(payload_bytes<=4096);
+  }
+
   return 0;
 }

@@ -173,7 +173,11 @@ void TCPSender::receive(const TCPReceiverMessage& msg, const TransmitFunction& t
 {
   const uint64_t rate_now_us=now_us_;
   if(msg.RST){writer().set_error();}  // 对端报RST -> 本端流置错
-  if(!msg.ackno.has_value()){return;}
+  if(!msg.ackno.has_value()){
+    // 无确认号的窗口通告（如对端 SYN）：无确认点可定锚，窗口值直接生效
+    window_size_=(uint64_t)msg.window_size << window_shift;
+    return;
+  }
   const uint64_t new_acked=msg.ackno.value().unwrap(isn_,next_abs_);
   if(new_acked>next_abs_){return;}  // 超前确认,整张回执丢弃
   // 窗口字段随 ACK 序号定锚：只接受不早于上次窗口更新确认点的 ACK 带来的窗口，
